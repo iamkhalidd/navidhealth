@@ -45,7 +45,8 @@ services:
     volumes:
       - navid-files:/data
       # Add this file in Dokploy: Advanced > Mounts > File mount, path fcm.json.
-      - ../files/fcm.json:/secrets/fcm.json:ro
+      # Dokploy keeps it in <app>/files; this file sits in <app>/code/backend.
+      - ../../files/fcm.json:/secrets/fcm.json:ro
     expose: ["8080"]
     networks: [default, dokploy-network]
 
