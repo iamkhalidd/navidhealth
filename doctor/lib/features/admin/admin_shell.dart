@@ -1,0 +1,269 @@
+import 'package:go_router/go_router.dart';
+import 'package:material_symbols_icons/symbols.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:navid_ui/navid_ui.dart';
+
+import '../../app/state.dart';
+import '../../data/admin_data.dart';
+
+/// Admin pages that are built. The rest show a demo note.
+enum AdminPage { overview, approvals, support, partners, audit }
+
+/// Page title, subtitle and an optional back button.
+class AdminHeader extends StatelessWidget {
+  const AdminHeader({
+    super.key,
+    required this.title,
+    required this.subtitle,
+    required this.backLabel,
+    this.onBack,
+    this.actions = const [],
+  });
+
+  final String title;
+  final String subtitle;
+  final String backLabel;
+  final VoidCallback? onBack;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      if (onBack != null) ...[
+        IconButton(
+          onPressed: onBack,
+          tooltip: backLabel,
+          icon: const Icon(Symbols.arrow_back_rounded),
+          color: NavidColors.forest,
+        ),
+        const SizedBox(width: 4),
+      ],
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                title,
+                style: jakarta(22, FontWeight.w600, color: NavidColors.forest),
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              style: jakarta(13, FontWeight.w500, color: NavidColors.muted),
+            ),
+          ],
+        ),
+      ),
+      ...actions,
+    ],
+  );
+}
+
+/// Dark admin sidebar for wide screens.
+class AdminSidebar extends StatelessWidget {
+  const AdminSidebar({super.key, required this.current});
+  final AdminPage current;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final open = state.openApplications;
+    Widget item(
+      IconData icon,
+      String label, {
+      AdminPage? page,
+      String? route,
+      String? count,
+    }) {
+      final on = page != null && page == current;
+      return Semantics(
+        selected: on,
+        child: Material(
+          color: on ? const Color(0xFF2A4638) : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: on
+                ? null
+                : route != null
+                ? () => context.go(route)
+                : () => showDemoNote(context, '$label isn’t built yet.'),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Icon(
+                    icon,
+                    size: 20,
+                    fill: on ? 1 : 0,
+                    color: on ? Colors.white : NavidColors.limeSoft,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: jakarta(
+                        14,
+                        on ? FontWeight.w600 : FontWeight.w600,
+                        color: on ? Colors.white : NavidColors.limeSoft,
+                      ),
+                    ),
+                  ),
+                  if (count != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      count,
+                      style: jakarta(
+                        12,
+                        FontWeight.w600,
+                        color: NavidColors.lime,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      width: 232,
+      color: NavidColors.forest,
+      padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
+      child: SafeArea(
+        right: false,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: NavidColors.lime,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Symbols.health_and_safety_rounded,
+                    size: 22,
+                    color: NavidColors.forest,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Text(
+                  'Navid',
+                  style: jakarta(20, FontWeight.w600, color: Colors.white),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                    'ADMIN',
+                    overflow: TextOverflow.ellipsis,
+                    style: jakarta(
+                      11,
+                      FontWeight.w600,
+                      color: NavidColors.lime,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            item(
+              Symbols.dashboard_rounded,
+              'Overview',
+              page: AdminPage.overview,
+              route: '/admin',
+            ),
+            const SizedBox(height: 4),
+            item(
+              Symbols.verified_user_rounded,
+              'Doctor approvals',
+              page: AdminPage.approvals,
+              route: '/admin/doctors',
+              count: '$open',
+            ),
+            const SizedBox(height: 4),
+            item(
+              Symbols.support_agent_rounded,
+              'Support & refunds',
+              page: AdminPage.support,
+              route: '/admin/support',
+              count: '${state.openTickets}',
+            ),
+            const SizedBox(height: 4),
+            item(
+              Symbols.local_pharmacy_rounded,
+              'Pharmacies & labs',
+              page: AdminPage.partners,
+              route: '/admin/partners',
+              count: state.partnerIssues == 0 ? null : '${state.partnerIssues}',
+            ),
+            const SizedBox(height: 4),
+            item(
+              Symbols.history_rounded,
+              'Audit log',
+              page: AdminPage.audit,
+              route: '/admin/audit',
+            ),
+            const Spacer(),
+            const AdminCard(dark: true),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Who is signed in, and the promise that admins never see notes.
+class AdminCard extends StatelessWidget {
+  const AdminCard({super.key, required this.dark});
+  final bool dark;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(14),
+    decoration: BoxDecoration(
+      color: dark ? const Color(0xFF2A4638) : NavidColors.mint,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          adminName,
+          style: jakarta(
+            14,
+            FontWeight.w600,
+            color: dark ? Colors.white : NavidColors.forest,
+          ),
+        ),
+        Text(
+          '$adminRole · 2FA on',
+          style: jakarta(
+            12,
+            FontWeight.w600,
+            color: dark ? NavidColors.lime : NavidColors.greenDark,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Admins never see consult notes. Every action here is logged.',
+          style: jakarta(
+            11,
+            FontWeight.w500,
+            color: dark ? const Color(0xFFA9BFAE) : NavidColors.muted,
+            height: 1.45,
+          ),
+        ),
+      ],
+    ),
+  );
+}

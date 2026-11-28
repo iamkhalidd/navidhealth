@@ -1,0 +1,14 @@
+name: navid_api
+description: "Client for the Navid API, shared by the patient and doctor apps."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  http: ^1.5.0
+
+dev_dependencies:
+  lints: ^6.0.0
+  test: ^1.26.0

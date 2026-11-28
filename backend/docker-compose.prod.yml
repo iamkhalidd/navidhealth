@@ -1,0 +1,105 @@
+# Production stack for Dokploy (Docker Compose type) on the Oracle server.
+#
+# Set every ${VAR} in Dokploy's Environment tab; ones marked :? stop the
+# deploy if missing. Domains are added in Dokploy's Domains tab:
+#   api    -> port 8080  (e.g. api.navid.ng)
+#   livekit -> port 7880 (e.g. video.navid.ng; NAVID_LIVEKIT_URL=wss://that)
+#
+# Also open on the server (Oracle security list AND host iptables):
+#   7881/tcp and 7882/udp for video media.
+
+services:
+  api:
+    build:
+      context: .
+      args:
+        VERSION: ${NAVID_VERSION:-prod}
+    restart: unless-stopped
+    depends_on:
+      navid-db:
+        condition: service_healthy
+    environment:
+      NAVID_ENV: prod
+      NAVID_ADDR: ":8080"
+      NAVID_LOG_LEVEL: ${NAVID_LOG_LEVEL:-info}
+      DATABASE_URL: postgres://navid:${POSTGRES_PASSWORD:?}@navid-db:5432/navid?sslmode=disable
+      NAVID_DB_MAX_CONNS: ${NAVID_DB_MAX_CONNS:-20}
+      NAVID_CORS_ORIGINS: ${NAVID_CORS_ORIGINS:-}
+      # Traefik reaches the API over dokploy-network (10.0.1.0/24 on this server).
+      NAVID_TRUSTED_PROXIES: ${NAVID_TRUSTED_PROXIES:-10.0.1.0/24}
+      NAVID_JWT_SECRET: ${NAVID_JWT_SECRET:?}
+      NAVID_DATA_KEY: ${NAVID_DATA_KEY:?}
+      NAVID_SMS_PROVIDER: termii
+      NAVID_TERMII_API_KEY: ${NAVID_TERMII_API_KEY:?}
+      NAVID_TERMII_SENDER_ID: ${NAVID_TERMII_SENDER_ID:-Navid}
+      NAVID_PAYMENTS_PROVIDER: paystack
+      NAVID_PAYSTACK_SECRET_KEY: ${NAVID_PAYSTACK_SECRET_KEY:?}
+      NAVID_PAYSTACK_CALLBACK_URL: ${NAVID_PAYSTACK_CALLBACK_URL:-}
+      NAVID_PAYER_EMAIL_DOMAIN: ${NAVID_PAYER_EMAIL_DOMAIN:-payers.navid.ng}
+      NAVID_LIVEKIT_URL: ${NAVID_LIVEKIT_URL:?}
+      NAVID_LIVEKIT_API_KEY: ${NAVID_LIVEKIT_API_KEY:?}
+      NAVID_LIVEKIT_API_SECRET: ${NAVID_LIVEKIT_API_SECRET:?}
+      NAVID_PUSH_PROVIDER: fcm
+      NAVID_FCM_CREDENTIALS: /secrets/fcm.json
+      NAVID_STORAGE_DIR: /data/files
+    volumes:
+      - navid-files:/data
+      # Add this file in Dokploy: Advanced > Mounts > File mount, path fcm.json.
+      - ../files/fcm.json:/secrets/fcm.json:ro
+    expose: ["8080"]
+    networks: [default, dokploy-network]
+
+  navid-db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: navid
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: navid
+    # Sized for the 12 GB server, leaving room for the API and LiveKit.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=1GB
+      - -c
+      - effective_cache_size=4GB
+      - -c
+      - max_connections=60
+      - -c
+      - log_min_duration_statement=500
+    volumes:
+      - navid-pgdata:/var/lib/postgresql
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U navid -d navid"]
+      interval: 5s
+      retries: 20
+    # No ports and not on dokploy-network: only the API can reach it.
+    networks: [default]
+
+  livekit:
+    image: livekit/livekit-server:v1.13.11
+    restart: unless-stopped
+    environment:
+      LIVEKIT_CONFIG: |
+        port: 7880
+        log_level: info
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: true
+        keys:
+          ${NAVID_LIVEKIT_API_KEY:?}: ${NAVID_LIVEKIT_API_SECRET:?}
+    ports:
+      - "7881:7881/tcp"
+      - "7882:7882/udp"
+    expose: ["7880"]
+    networks: [dokploy-network]
+
+volumes:
+  navid-pgdata:
+  navid-files:
+
+networks:
+  dokploy-network:
+    external: true

@@ -1,0 +1,31 @@
+# Secrets: never commit
+.env
+.env.*
+!.env.example
+!.env.prod.example
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+fcm*.json
+*service-account*.json
+
+# Flutter / Dart (covers packages/ too)
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+.pub/
+build/
+coverage/
+*.iml
+.idea/
+
+# Local tool state
+.claude/
+graphify-out/
+.DS_Store
+Thumbs.db

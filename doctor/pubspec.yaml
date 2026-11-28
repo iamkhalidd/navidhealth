@@ -1,0 +1,38 @@
+name: navid_doctor
+description: "Navid for doctors: run consults, notes and prescriptions."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  go_router: ^18.1.4
+  livekit_client: ^2.14.0
+  material_symbols_icons: ^4.2960.0
+  material_ui: ^1.1.0
+  flutter_secure_storage: ^9.2.4
+  navid_api:
+    path: ../packages/navid_api
+  navid_ui:
+    path: ../packages/navid_ui
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  http: ^1.5.0
+
+flutter:
+  uses-material-design: true
+  fonts:
+    # Variable font (wght 200-800). Bundled so text never waits on the network.
+    - family: PlusJakartaSans
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans.ttf
+    # Headings and big numbers (variable: wght 200-800, opsz, wdth).
+    - family: BricolageGrotesque
+      fonts:
+        - asset: assets/fonts/BricolageGrotesque.ttf

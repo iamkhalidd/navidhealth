@@ -1,0 +1,16 @@
+name: navid_ui
+description: "Navid colours, theme and shared widgets for the patient and doctor apps."
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_symbols_icons: ^4.2960.0
+  material_ui: ^1.1.0
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
