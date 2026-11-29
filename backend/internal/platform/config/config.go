@@ -36,9 +36,9 @@ type Config struct {
 	JWTSecret []byte // signs access tokens; at least 32 bytes
 	DataKey   []byte // 32 bytes, base64 in the env; encrypts secrets at rest
 
-	// TestProviders lets prod run with the log SMS sender and the fake payment
-	// gateway, for a pre-launch server. Sign-in codes land in the logs and
-	// every payment succeeds, so it must be off once real people use it.
+	// TestProviders lets prod run with the log SMS sender, the fake payment
+	// gateway and log push, for a pre-launch server. Sign-in codes land in the
+	// logs and every payment succeeds, so it must be off once real people use it.
 	TestProviders bool
 
 	SMSProvider   string // "log" (dev/test, or prod with TestProviders) or "termii"
@@ -56,7 +56,7 @@ type Config struct {
 	LiveKitAPIKey    string
 	LiveKitAPISecret string
 
-	PushProvider   string // "log" (dev/test only) or "fcm"
+	PushProvider   string // "log" (dev/test, or prod with TestProviders) or "fcm"
 	FCMCredentials string // path to the Firebase service-account JSON file
 
 	StorageDir string // where encrypted files (record copies) are kept
@@ -204,8 +204,8 @@ func load(get func(string) string) (Config, error) {
 	c.FCMCredentials = get("NAVID_FCM_CREDENTIALS")
 	switch c.PushProvider {
 	case "log":
-		if c.Env == EnvProd {
-			errs = append(errs, errors.New("NAVID_PUSH_PROVIDER=log only works outside prod; use fcm"))
+		if strict {
+			errs = append(errs, errors.New("NAVID_PUSH_PROVIDER=log only works outside prod (or with NAVID_TEST_PROVIDERS=true); use fcm"))
 		}
 	case "fcm":
 		if c.FCMCredentials == "" {

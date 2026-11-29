@@ -172,12 +172,14 @@ func TestProdTestProviders(t *testing.T) {
 		"NAVID_LIVEKIT_URL":        "wss://video.navid.ng",
 		"NAVID_LIVEKIT_API_KEY":    "APIkey",
 		"NAVID_LIVEKIT_API_SECRET": strings.Repeat("s", 32),
-		"NAVID_PUSH_PROVIDER":      "fcm",
-		"NAVID_FCM_CREDENTIALS":    "/etc/navid/fcm.json",
+		"NAVID_PUSH_PROVIDER":      "log",
 		"NAVID_STORAGE_DIR":        "/var/lib/navid/files",
 	}
-	if _, err := load(env(prod)); err == nil {
-		t.Fatal("prod must refuse log SMS and fake payments without NAVID_TEST_PROVIDERS")
+	_, err := load(env(prod))
+	for _, want := range []string{"NAVID_SMS_PROVIDER=log", "NAVID_PAYMENTS_PROVIDER=fake", "NAVID_PUSH_PROVIDER=log"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("prod must refuse %s without NAVID_TEST_PROVIDERS: %v", want, err)
+		}
 	}
 	prod["NAVID_TEST_PROVIDERS"] = "true"
 	c, err := load(env(prod))

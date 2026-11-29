@@ -63,9 +63,9 @@ func run() error {
 		slog.Info("schema ready", "version", v)
 	}
 
-	if cfg.Env == config.EnvProd && (cfg.SMSProvider == "log" || cfg.PaymentsProvider == "fake") {
-		slog.Warn("TEST PROVIDERS ON: sign-in codes go to the log and payments always succeed; not for real patients",
-			"sms", cfg.SMSProvider, "payments", cfg.PaymentsProvider)
+	if cfg.Env == config.EnvProd && (cfg.SMSProvider == "log" || cfg.PaymentsProvider == "fake" || cfg.PushProvider == "log") {
+		slog.Warn("TEST PROVIDERS ON: sign-in codes and push messages go to the log and payments always succeed; not for real patients",
+			"sms", cfg.SMSProvider, "payments", cfg.PaymentsProvider, "push", cfg.PushProvider)
 	}
 
 	var sms auth.SMSSender = auth.LogSender{}

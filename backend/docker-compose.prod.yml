@@ -30,7 +30,8 @@ services:
       NAVID_JWT_SECRET: ${NAVID_JWT_SECRET:?}
       NAVID_DATA_KEY: ${NAVID_DATA_KEY:?}
       # Before launch you can run without Termii/Paystack: set
-      # NAVID_TEST_PROVIDERS=true, NAVID_SMS_PROVIDER=log, NAVID_PAYMENTS_PROVIDER=fake.
+      # NAVID_TEST_PROVIDERS=true, NAVID_SMS_PROVIDER=log, NAVID_PAYMENTS_PROVIDER=fake,
+      # NAVID_PUSH_PROVIDER=log (then no fcm.json is needed).
       NAVID_TEST_PROVIDERS: ${NAVID_TEST_PROVIDERS:-false}
       NAVID_SMS_PROVIDER: ${NAVID_SMS_PROVIDER:-termii}
       NAVID_TERMII_API_KEY: ${NAVID_TERMII_API_KEY:-}
@@ -42,14 +43,16 @@ services:
       NAVID_LIVEKIT_URL: ${NAVID_LIVEKIT_URL:?}
       NAVID_LIVEKIT_API_KEY: ${NAVID_LIVEKIT_API_KEY:?}
       NAVID_LIVEKIT_API_SECRET: ${NAVID_LIVEKIT_API_SECRET:?}
-      NAVID_PUSH_PROVIDER: fcm
+      NAVID_PUSH_PROVIDER: ${NAVID_PUSH_PROVIDER:-fcm}
       NAVID_FCM_CREDENTIALS: /secrets/fcm.json
       NAVID_STORAGE_DIR: /data/files
     volumes:
       - navid-files:/data
-      # Add this file in Dokploy: Advanced > Mounts > File mount, path fcm.json.
+      # For FCM, add a file in Dokploy: Advanced > Mounts > File mount, path fcm.json.
       # Dokploy keeps it in <app>/files; this file sits in <app>/code/backend.
-      - ../../files/fcm.json:/secrets/fcm.json:ro
+      # The folder is mounted (not the file) so a missing fcm.json doesn't
+      # make Docker create a folder in its place.
+      - ../../files:/secrets:ro
     expose: ["8080"]
     networks: [default, dokploy-network]
 
