@@ -4,8 +4,12 @@ import '../features/admin/admin_login_screen.dart';
 import '../features/admin/admin_overview_screen.dart';
 import '../features/admin/audit_log_screen.dart';
 import '../features/admin/doctor_approvals_screen.dart';
+import '../features/admin/admin_shell.dart';
+import '../features/admin/live/account_live_screen.dart';
 import '../features/admin/live/audit_live_screen.dart';
+import '../features/admin/live/invite_screen.dart';
 import '../features/admin/live/partners_live_screen.dart';
+import '../features/admin/live/staff_live_screen.dart';
 import '../features/admin/live/support_live_screen.dart';
 import '../features/admin/partners_screen.dart';
 import '../features/admin/support_screen.dart';
@@ -22,11 +26,16 @@ GoRouter buildAdminRouter(
     refreshListenable: state,
     redirect: (context, routerState) {
       final loc = routerState.matchedLocation;
+      if (loc == '/admin/invite') return null;
       final atLogin = loc == '/admin/login';
-      if (state.isDemo) return null;
+      if (state.isDemo) {
+        final liveOnly = loc == '/admin/staff' || loc == '/admin/account';
+        return liveOnly ? '/admin' : null;
+      }
       final ready = state.signedIn && !state.needsTotp;
       if (!ready && !atLogin) return '/admin/login';
       if (ready && atLogin) return '/admin';
+      if (ready && !adminMayOpen(state, loc)) return '/admin';
       return null;
     },
     routes: [
@@ -35,7 +44,17 @@ GoRouter buildAdminRouter(
         path: '/admin/login',
         builder: (_, _) => const AdminLoginScreen(),
       ),
+      GoRoute(
+        path: '/admin/invite',
+        builder: (_, s) =>
+            AdminInviteScreen(token: s.uri.queryParameters['token'] ?? ''),
+      ),
       GoRoute(path: '/admin', builder: (_, _) => const AdminOverviewScreen()),
+      GoRoute(path: '/admin/staff', builder: (_, _) => const StaffLiveScreen()),
+      GoRoute(
+        path: '/admin/account',
+        builder: (_, _) => const AccountLiveScreen(),
+      ),
       GoRoute(
         path: '/admin/doctors',
         builder: (_, _) => const DoctorApprovalsScreen(),

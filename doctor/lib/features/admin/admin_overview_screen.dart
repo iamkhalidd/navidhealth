@@ -83,11 +83,27 @@ class _AdminOverviewScreenState extends State<AdminOverviewScreen> {
               backLabel: 'Back',
               onBack: !wide && context.canPop() ? () => context.pop() : null,
               actions: [
-                if (!wide)
+                if (!wide && AppScope.of(context).adminCan(n.AdminPerm.audit))
                   IconButton(
                     onPressed: () => context.push('/admin/audit'),
                     tooltip: 'Audit log',
                     icon: const Icon(Symbols.history_rounded),
+                    color: NavidColors.forest,
+                  ),
+                if (!wide &&
+                    !AppScope.of(context).isDemo &&
+                    AppScope.of(context).adminCan(n.AdminPerm.staff))
+                  IconButton(
+                    onPressed: () => context.push('/admin/staff'),
+                    tooltip: 'Staff',
+                    icon: const Icon(Symbols.group_rounded),
+                    color: NavidColors.forest,
+                  ),
+                if (!wide && !AppScope.of(context).isDemo)
+                  IconButton(
+                    onPressed: () => context.push('/admin/account'),
+                    tooltip: 'My account',
+                    icon: const Icon(Symbols.manage_accounts_rounded),
                     color: NavidColors.forest,
                   ),
               ],
@@ -542,17 +558,18 @@ class _LiveQueues extends StatelessWidget {
           style: jakarta(17, FontWeight.w600, color: NavidColors.forest),
         ),
       ),
-      for (final q in overview?.queues ?? const <n.AdminQueue>[]) ...[
-        const SizedBox(height: 12),
-        _QueueCard(
-          icon: _queueIcons[q.key] ?? Symbols.inbox_rounded,
-          title: q.label,
-          sub: q.count == 0
-              ? 'Nothing waiting'
-              : '${withCommas(q.count)} waiting',
-          onTap: () => context.push(q.route),
-        ),
-      ],
+      for (final q in overview?.queues ?? const <n.AdminQueue>[])
+        if (adminMayOpen(AppScope.of(context), q.route)) ...[
+          const SizedBox(height: 12),
+          _QueueCard(
+            icon: _queueIcons[q.key] ?? Symbols.inbox_rounded,
+            title: q.label,
+            sub: q.count == 0
+                ? 'Nothing waiting'
+                : '${withCommas(q.count)} waiting',
+            onTap: () => context.push(q.route),
+          ),
+        ],
     ],
   );
 }

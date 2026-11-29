@@ -1,12 +1,27 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:navid_api/navid_api.dart' as n;
 import 'package:navid_ui/navid_ui.dart';
 
 import '../../app/state.dart';
 
 /// Admin pages that are built. The rest show a demo note.
-enum AdminPage { overview, approvals, support, partners, audit }
+enum AdminPage { overview, approvals, support, partners, audit, staff, account }
+
+/// Whether my admin role may open [path]. Pages not listed are open to all.
+bool adminMayOpen(DoctorState state, String path) {
+  final p = Uri.parse(path).path;
+  bool can(String perm) => state.adminCan(perm);
+  if (p.startsWith('/admin/doctors')) return can(n.AdminPerm.doctors);
+  if (p.startsWith('/admin/support')) {
+    return can(n.AdminPerm.support) || can(n.AdminPerm.refunds);
+  }
+  if (p.startsWith('/admin/partners')) return can(n.AdminPerm.partners);
+  if (p.startsWith('/admin/audit')) return can(n.AdminPerm.audit);
+  if (p.startsWith('/admin/staff')) return can(n.AdminPerm.staff);
+  return true;
+}
 
 /// Page title, subtitle and an optional back button.
 class AdminHeader extends StatelessWidget {
@@ -79,6 +94,7 @@ class AdminSidebar extends StatelessWidget {
     final partners = state.isDemo
         ? state.partnerIssues
         : live?.queue('partners') ?? 0;
+    final can = state.adminCan;
     Widget item(
       IconData icon,
       String label, {
@@ -190,37 +206,63 @@ class AdminSidebar extends StatelessWidget {
               page: AdminPage.overview,
               route: '/admin',
             ),
-            const SizedBox(height: 4),
-            item(
-              Symbols.verified_user_rounded,
-              'Doctor approvals',
-              page: AdminPage.approvals,
-              route: '/admin/doctors',
-              count: '$open',
-            ),
-            const SizedBox(height: 4),
-            item(
-              Symbols.support_agent_rounded,
-              'Support & refunds',
-              page: AdminPage.support,
-              route: '/admin/support',
-              count: '$tickets',
-            ),
-            const SizedBox(height: 4),
-            item(
-              Symbols.local_pharmacy_rounded,
-              'Pharmacies & labs',
-              page: AdminPage.partners,
-              route: '/admin/partners',
-              count: partners == 0 ? null : '$partners',
-            ),
-            const SizedBox(height: 4),
-            item(
-              Symbols.history_rounded,
-              'Audit log',
-              page: AdminPage.audit,
-              route: '/admin/audit',
-            ),
+            if (can(n.AdminPerm.doctors)) ...[
+              const SizedBox(height: 4),
+              item(
+                Symbols.verified_user_rounded,
+                'Doctor approvals',
+                page: AdminPage.approvals,
+                route: '/admin/doctors',
+                count: '$open',
+              ),
+            ],
+            if (can(n.AdminPerm.support) || can(n.AdminPerm.refunds)) ...[
+              const SizedBox(height: 4),
+              item(
+                Symbols.support_agent_rounded,
+                can(n.AdminPerm.support) ? 'Support & refunds' : 'Refunds',
+                page: AdminPage.support,
+                route: '/admin/support',
+                count: can(n.AdminPerm.support) ? '$tickets' : null,
+              ),
+            ],
+            if (can(n.AdminPerm.partners)) ...[
+              const SizedBox(height: 4),
+              item(
+                Symbols.local_pharmacy_rounded,
+                'Pharmacies & labs',
+                page: AdminPage.partners,
+                route: '/admin/partners',
+                count: partners == 0 ? null : '$partners',
+              ),
+            ],
+            if (can(n.AdminPerm.audit)) ...[
+              const SizedBox(height: 4),
+              item(
+                Symbols.history_rounded,
+                'Audit log',
+                page: AdminPage.audit,
+                route: '/admin/audit',
+              ),
+            ],
+            if (!state.isDemo && can(n.AdminPerm.staff)) ...[
+              const SizedBox(height: 4),
+              item(
+                Symbols.group_rounded,
+                'Staff',
+                page: AdminPage.staff,
+                route: '/admin/staff',
+              ),
+            ],
+            if (!state.isDemo) ...[
+              const SizedBox(height: 4),
+              item(
+                Symbols.manage_accounts_rounded,
+                'My account',
+                page: AdminPage.account,
+                route: '/admin/account',
+              ),
+            ],
             const Spacer(),
             const AdminCard(dark: true),
           ],

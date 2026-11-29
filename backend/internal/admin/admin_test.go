@@ -88,7 +88,7 @@ func wantCode(t *testing.T, err error, code string) {
 
 func newAdmin(t *testing.T, name string, totp bool) string {
 	t.Helper()
-	id := one[string](t, `INSERT INTO users (role, email, phone, password_hash, display_name) VALUES ('admin', $1, $2, 'test-only', $3) RETURNING id`,
+	id := one[string](t, `INSERT INTO users (role, email, phone, password_hash, display_name, admin_role) VALUES ('admin', $1, $2, 'test-only', $3, 'super') RETURNING id`,
 		"admin"+digits(10)+"@test.navid", "+23480"+digits(8), name)
 	if totp {
 		exec(t, `UPDATE users SET totp_enabled_at = now() WHERE id = $1`, id)
@@ -115,13 +115,15 @@ func allChecks(pass bool) map[string]bool {
 func TestAdminNeedsTOTP(t *testing.T) {
 	s, _ := setup(t)
 	ctx := context.Background()
-	wantCode(t, s.hasTOTP(ctx, newAdmin(t, "No App", false)), "totp_required")
-	if err := s.hasTOTP(ctx, newAdmin(t, "Has App", true)); err != nil {
+	_, err := s.hasTOTP(ctx, newAdmin(t, "No App", false))
+	wantCode(t, err, "totp_required")
+	if _, err := s.hasTOTP(ctx, newAdmin(t, "Has App", true)); err != nil {
 		t.Fatal(err)
 	}
 	doc := newApplicant(t, "Not Admin")
 	exec(t, `UPDATE users SET totp_enabled_at = now() WHERE id = $1`, doc)
-	wantCode(t, s.hasTOTP(ctx, doc), "totp_required")
+	_, err = s.hasTOTP(ctx, doc)
+	wantCode(t, err, "totp_required")
 }
 
 func TestDoctorReview(t *testing.T) {

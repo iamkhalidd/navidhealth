@@ -62,17 +62,15 @@ var lagos = time.FixedZone("WAT", 60*60)
 // hasTOTP reports whether an admin can use the console: active, with an
 // authenticator app on. An admin signed in by SMS can still set one up at
 // /me/totp, then use the console.
-func (s *Service) hasTOTP(ctx context.Context, userID string) error {
-	var ok bool
-	err := s.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM users WHERE id = $1 AND role = 'admin'
-		AND status = 'active' AND totp_enabled_at IS NOT NULL)`, userID).Scan(&ok)
-	if err != nil {
-		return err
+// It returns the admin's role.
+func (s *Service) hasTOTP(ctx context.Context, userID string) (string, error) {
+	var role string
+	err := s.db.QueryRow(ctx, `SELECT coalesce(admin_role, '') FROM users WHERE id = $1 AND role = 'admin'
+		AND status = 'active' AND totp_enabled_at IS NOT NULL`, userID).Scan(&role)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errNoTOTP
 	}
-	if !ok {
-		return errNoTOTP
-	}
-	return nil
+	return role, err
 }
 
 // logAccess writes one line to the access log. patientID may be empty.

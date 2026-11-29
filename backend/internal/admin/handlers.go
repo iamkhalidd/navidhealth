@@ -2,6 +2,7 @@ package admin
 
 import (
 	"bytes"
+	"context"
 	"net"
 	"net/http"
 	"net/netip"
@@ -17,41 +18,235 @@ import (
 // Routes mounts the admin console under /admin. Admin role, then an
 // authenticator app, on every route.
 func (s *Service) Routes(r chi.Router, requireAuth func(http.Handler) http.Handler) {
+	// Joining from an invite link happens before the new admin can sign in.
+	join := ratelimit.New(30, time.Hour).Middleware
+	r.With(join).Post("/admin-invite/check", httpx.Handle(s.handleCheckInvite))
+	r.With(join).Post("/admin-invite/accept", httpx.Handle(s.handleAcceptInvite))
+
 	r.Route("/admin", func(r chi.Router) {
 		r.Use(requireAuth, auth.RequireRole("admin"), s.requireTOTP, noStore)
+		limit := func(n int) func(http.Handler) http.Handler { return ratelimit.New(n, time.Hour).Middleware }
 
-		r.Get("/overview", httpx.Handle(s.handleOverview))
+		r.Get("/me", httpx.Handle(s.handleMe))
+		r.Get("/roles", httpx.Handle(func(w http.ResponseWriter, _ *http.Request) error {
+			httpx.JSON(w, http.StatusOK, map[string]any{"roles": Roles})
+			return nil
+		}))
+		r.With(limit(20)).Post("/me/password", httpx.Handle(s.handleChangePassword))
+		r.With(limit(60)).Post("/me/sign-out-others", httpx.Handle(s.handleSignOutOthers))
 
-		r.Get("/doctors", httpx.Handle(s.handleApplicants))
-		r.With(ratelimit.New(120, time.Hour).Middleware).Post("/doctors/{id}/review", httpx.Handle(s.handleReview))
+		r.With(need(PermOverview)).Get("/overview", httpx.Handle(s.handleOverview))
 
-		r.Get("/partners", httpx.Handle(s.handlePartners))
-		r.With(ratelimit.New(60, time.Hour).Middleware).Post("/partners", httpx.Handle(s.handleAddPartner))
-		r.With(ratelimit.New(240, time.Hour).Middleware).Patch("/partners/{id}", httpx.Handle(s.handleUpdatePartner))
+		r.With(need(PermDoctors)).Get("/doctors", httpx.Handle(s.handleApplicants))
+		r.With(need(PermDoctors), limit(120)).Post("/doctors/{id}/review", httpx.Handle(s.handleReview))
 
-		r.Get("/support", httpx.Handle(s.handleTickets))
-		r.Get("/support/{id}", httpx.Handle(s.handleTicket))
-		r.With(ratelimit.New(300, time.Hour).Middleware).Post("/support/{id}/reply", httpx.Handle(s.handleReply))
-		r.With(ratelimit.New(300, time.Hour).Middleware).Patch("/support/{id}", httpx.Handle(s.handleUpdateTicket))
+		r.With(need(PermPartners)).Get("/partners", httpx.Handle(s.handlePartners))
+		r.With(need(PermPartners), limit(60)).Post("/partners", httpx.Handle(s.handleAddPartner))
+		r.With(need(PermPartners), limit(240)).Patch("/partners/{id}", httpx.Handle(s.handleUpdatePartner))
 
-		r.Get("/refunds", httpx.Handle(s.handleRefunds))
-		money := r.With(ratelimit.New(60, time.Hour).Middleware)
-		money.Post("/refunds", httpx.Handle(s.handleRequestRefund))
-		money.Post("/refunds/{id}/approve", httpx.Handle(s.handleApproveRefund))
-		money.Post("/refunds/{id}/reject", httpx.Handle(s.handleRejectRefund))
+		r.With(need(PermSupport)).Get("/support", httpx.Handle(s.handleTickets))
+		r.With(need(PermSupport)).Get("/support/{id}", httpx.Handle(s.handleTicket))
+		r.With(need(PermSupport), limit(300)).Post("/support/{id}/reply", httpx.Handle(s.handleReply))
+		r.With(need(PermSupport), limit(300)).Patch("/support/{id}", httpx.Handle(s.handleUpdateTicket))
 
-		r.Get("/audit", s.handleAudit)
+		r.With(need(PermRefunds)).Get("/refunds", httpx.Handle(s.handleRefunds))
+		r.With(need(PermRefundRequest), limit(60)).Post("/refunds", httpx.Handle(s.handleRequestRefund))
+		r.With(need(PermRefundDecide), limit(60)).Post("/refunds/{id}/approve", httpx.Handle(s.handleApproveRefund))
+		r.With(need(PermRefundDecide), limit(60)).Post("/refunds/{id}/reject", httpx.Handle(s.handleRejectRefund))
+
+		r.With(need(PermAudit)).Get("/audit", s.handleAudit)
+
+		r.Route("/staff", func(r chi.Router) {
+			r.Use(need(PermStaff))
+			r.Get("/", httpx.Handle(s.handleStaff))
+			r.With(limit(60)).Post("/", httpx.Handle(s.handleAddStaff))
+			w := r.With(limit(120))
+			w.Patch("/{id}", httpx.Handle(s.handleSetRole))
+			w.Post("/{id}/invite", httpx.Handle(s.handleResendInvite))
+			w.Post("/{id}/disable", httpx.Handle(s.handleDisable))
+			w.Post("/{id}/enable", httpx.Handle(s.handleEnable))
+			w.Post("/{id}/reset-authenticator", httpx.Handle(s.handleResetAuthenticator))
+		})
 	})
 }
 
+// requireTOTP lets in active admins with an authenticator app, and puts
+// their admin role on the request for need.
 func (s *Service) requireTOTP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if err := s.hasTOTP(r.Context(), userOf(r)); err != nil {
+		role, err := s.hasTOTP(r.Context(), userOf(r))
+		if err != nil {
 			httpx.Fail(w, r, err)
 			return
 		}
-		next.ServeHTTP(w, r)
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), roleKey{}, role)))
 	})
+}
+
+// need refuses admins whose role doesn't include perm.
+func need(perm string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if !Can(roleFrom(r.Context()), perm) {
+				httpx.Fail(w, r, errForbidden)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func sessionOf(r *http.Request) string { return auth.ClaimsFrom(r.Context()).SessionID }
+
+func (s *Service) handleMe(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.Me(r.Context(), userOf(r), sessionOf(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, m)
+	return nil
+}
+
+func (s *Service) handleChangePassword(w http.ResponseWriter, r *http.Request) error {
+	var in PasswordChange
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	if err := s.ChangePassword(r.Context(), userOf(r), sessionOf(r), in, peerIP(r)); err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"ok": true})
+	return nil
+}
+
+func (s *Service) handleSignOutOthers(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		SessionID string `json:"session_id"` // just this one; empty means all others
+	}
+	if r.ContentLength != 0 {
+		if err := httpx.Decode(r, &in); err != nil {
+			return err
+		}
+	}
+	n, err := s.EndSessions(r.Context(), userOf(r), sessionOf(r), in.SessionID, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"ended": n})
+	return nil
+}
+
+func (s *Service) handleStaff(w http.ResponseWriter, r *http.Request) error {
+	list, err := s.Staff(r.Context(), userOf(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"staff": list, "roles": Roles})
+	return nil
+}
+
+func (s *Service) handleAddStaff(w http.ResponseWriter, r *http.Request) error {
+	var in NewStaff
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	inv, err := s.AddStaff(r.Context(), userOf(r), in, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusCreated, inv)
+	return nil
+}
+
+func (s *Service) handleSetRole(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Role string `json:"role"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	m, err := s.SetRole(r.Context(), userOf(r), chi.URLParam(r, "id"), in.Role, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, m)
+	return nil
+}
+
+func (s *Service) handleResendInvite(w http.ResponseWriter, r *http.Request) error {
+	inv, err := s.ResendInvite(r.Context(), userOf(r), chi.URLParam(r, "id"), peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, inv)
+	return nil
+}
+
+func (s *Service) handleDisable(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if r.ContentLength != 0 {
+		if err := httpx.Decode(r, &in); err != nil {
+			return err
+		}
+	}
+	m, err := s.Disable(r.Context(), userOf(r), chi.URLParam(r, "id"), in.Reason, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"staff": m, "removed": m == nil})
+	return nil
+}
+
+func (s *Service) handleEnable(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.Enable(r.Context(), userOf(r), chi.URLParam(r, "id"), peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, m)
+	return nil
+}
+
+func (s *Service) handleResetAuthenticator(w http.ResponseWriter, r *http.Request) error {
+	m, err := s.ResetAuthenticator(r.Context(), userOf(r), chi.URLParam(r, "id"), peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, m)
+	return nil
+}
+
+type inviteBody struct {
+	Token    string `json:"token"`
+	Password string `json:"password"`
+}
+
+func (s *Service) handleCheckInvite(w http.ResponseWriter, r *http.Request) error {
+	var in inviteBody
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	info, err := s.CheckInvite(r.Context(), in.Token)
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, info)
+	return nil
+}
+
+func (s *Service) handleAcceptInvite(w http.ResponseWriter, r *http.Request) error {
+	var in inviteBody
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	info, err := s.AcceptInvite(r.Context(), in.Token, in.Password, peerIP(r))
+	if err != nil {
+		return err
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, info)
+	return nil
 }
 
 func noStore(next http.Handler) http.Handler {

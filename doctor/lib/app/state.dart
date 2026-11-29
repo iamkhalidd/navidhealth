@@ -132,6 +132,7 @@ class DoctorState extends ChangeNotifier {
       }
       _applyMe(me);
       _signedIn = true;
+      unawaited(loadAdminMe());
     } on n.ApiException catch (e) {
       // Offline at launch: keep the session; screens retry when they load.
       if (e.isNetwork) _signedIn = true;
@@ -164,6 +165,7 @@ class DoctorState extends ChangeNotifier {
     }
     _applyMe(me);
     signIn();
+    await loadAdminMe();
   }
 
   void _applyMe(n.Me me) {
@@ -181,6 +183,7 @@ class DoctorState extends ChangeNotifier {
   void _clearSession() {
     _signedIn = false;
     needsTotp = false;
+    adminMe = null;
     _overview.clear();
     overviewError = null;
     _liveApplicants = null;
@@ -1250,7 +1253,28 @@ class DoctorState extends ChangeNotifier {
 
   /// Who is signed in to the admin console.
   String adminDisplayName = adminName;
-  String get adminRoleLabel => isDemo ? adminRole : 'Admin';
+  String get adminRoleLabel =>
+      isDemo ? adminRole : (adminMe?.roleName ?? 'Admin');
+
+  /// My admin role and what it allows, once loaded.
+  n.AdminMe? adminMe;
+
+  /// Whether my role can use [perm]. Until my role loads, every page shows;
+  /// the API still refuses what the role can't do.
+  bool adminCan(String perm) => isDemo || (adminMe?.can(perm) ?? true);
+
+  /// Loads my role. Quiet on failure: pages show their own errors.
+  Future<void> loadAdminMe() async {
+    final api = this.api;
+    if (api == null || !adminApp || !_signedIn || needsTotp) return;
+    try {
+      adminMe = await api.adminMe();
+      adminDisplayName = adminMe!.name.isEmpty ? adminDisplayName : adminMe!.name;
+      notifyListeners();
+    } on n.ApiException {
+      return;
+    }
+  }
 
   /// Starts authenticator setup: the secret and QR link.
   Future<n.TotpSetup> startTotp() => api!.startTotp();
@@ -1260,6 +1284,7 @@ class DoctorState extends ChangeNotifier {
     await api!.confirmTotp(code);
     needsTotp = false;
     notifyListeners();
+    await loadAdminMe();
   }
 
   final Map<Period, n.AdminOverview> _overview = {};

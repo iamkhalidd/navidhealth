@@ -515,3 +515,197 @@ class AdminAuditPage {
   /// Pass as `before` for the next page; null on the last one.
   final String? next;
 }
+
+// ---------- staff and my account ----------
+
+/// What a page needs. Matches the API's permission names.
+abstract final class AdminPerm {
+  static const overview = 'overview';
+  static const doctors = 'doctors';
+  static const partners = 'partners';
+  static const support = 'support';
+  static const refunds = 'refunds';
+  static const refundRequest = 'refunds.request';
+  static const refundDecide = 'refunds.decide';
+  static const audit = 'audit';
+  static const staff = 'staff';
+}
+
+class AdminRole {
+  const AdminRole({required this.id, required this.name, required this.about});
+  factory AdminRole.fromJson(Map<String, dynamic> j) => AdminRole(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? j['id'] as String,
+    about: j['about'] as String? ?? '',
+  );
+  final String id;
+  final String name;
+  final String about;
+}
+
+/// A signed-in device on my account.
+class AdminDevice {
+  const AdminDevice({
+    required this.id,
+    required this.device,
+    required this.platform,
+    required this.lastUsedAt,
+    required this.current,
+  });
+  factory AdminDevice.fromJson(Map<String, dynamic> j) => AdminDevice(
+    id: j['id'] as String,
+    device: j['device'] as String? ?? '',
+    platform: j['platform'] as String? ?? '',
+    lastUsedAt: DateTime.parse(j['last_used_at'] as String),
+    current: j['current'] as bool? ?? false,
+  );
+  final String id;
+  final String device;
+  final String platform;
+  final DateTime lastUsedAt;
+  final bool current;
+}
+
+/// GET /v1/admin/me: who I am and what my role lets me do.
+class AdminMe {
+  const AdminMe({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.phone,
+    required this.role,
+    required this.roleName,
+    required this.permissions,
+    this.sessions = const [],
+  });
+  factory AdminMe.fromJson(Map<String, dynamic> j) => AdminMe(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? '',
+    email: j['email'] as String? ?? '',
+    phone: j['phone'] as String? ?? '',
+    role: j['role'] as String? ?? '',
+    roleName: j['role_name'] as String? ?? '',
+    permissions: {
+      for (final p in (j['permissions'] as List? ?? const [])) p as String,
+    },
+    sessions: [
+      for (final s in (j['sessions'] as List? ?? const []))
+        AdminDevice.fromJson(s as Map<String, dynamic>),
+    ],
+  );
+  final String id;
+  final String name;
+  final String email;
+
+  /// Masked.
+  final String phone;
+  final String role;
+  final String roleName;
+  final Set<String> permissions;
+  final List<AdminDevice> sessions;
+
+  bool can(String perm) => permissions.contains(perm);
+}
+
+class AdminStaff {
+  const AdminStaff({
+    required this.id,
+    required this.name,
+    required this.email,
+    required this.phone,
+    required this.role,
+    required this.roleName,
+    required this.status,
+    required this.authenticator,
+    required this.you,
+    this.lastActiveAt,
+    this.inviteExpiresAt,
+  });
+  factory AdminStaff.fromJson(Map<String, dynamic> j) => AdminStaff(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? '',
+    email: j['email'] as String? ?? '',
+    phone: j['phone'] as String? ?? '',
+    role: j['role'] as String? ?? '',
+    roleName: j['role_name'] as String? ?? '',
+    status: j['status'] as String? ?? 'active',
+    authenticator: j['authenticator'] as bool? ?? false,
+    you: j['you'] as bool? ?? false,
+    lastActiveAt: j['last_active_at'] == null
+        ? null
+        : DateTime.parse(j['last_active_at'] as String),
+    inviteExpiresAt: j['invite_expires_at'] == null
+        ? null
+        : DateTime.parse(j['invite_expires_at'] as String),
+  );
+  final String id;
+  final String name;
+  final String email;
+
+  /// Masked.
+  final String phone;
+  final String role;
+  final String roleName;
+
+  /// active, invited, invite_expired or disabled.
+  final String status;
+  final bool authenticator;
+  final bool you;
+  final DateTime? lastActiveAt;
+  final DateTime? inviteExpiresAt;
+
+  bool get invited => status == 'invited' || status == 'invite_expired';
+}
+
+class AdminStaffList {
+  const AdminStaffList({required this.staff, required this.roles});
+  factory AdminStaffList.fromJson(Map<String, dynamic> j) => AdminStaffList(
+    staff: [
+      for (final s in (j['staff'] as List? ?? const []))
+        AdminStaff.fromJson(s as Map<String, dynamic>),
+    ],
+    roles: [
+      for (final r in (j['roles'] as List? ?? const []))
+        AdminRole.fromJson(r as Map<String, dynamic>),
+    ],
+  );
+  final List<AdminStaff> staff;
+  final List<AdminRole> roles;
+}
+
+/// A sign-up link. The token is shown once.
+class AdminInvite {
+  const AdminInvite({
+    required this.staff,
+    required this.token,
+    required this.expiresAt,
+  });
+  factory AdminInvite.fromJson(Map<String, dynamic> j) => AdminInvite(
+    staff: AdminStaff.fromJson(j['staff'] as Map<String, dynamic>),
+    token: j['token'] as String,
+    expiresAt: DateTime.parse(j['expires_at'] as String),
+  );
+  final AdminStaff staff;
+  final String token;
+  final DateTime expiresAt;
+}
+
+/// Who an invite link is for.
+class AdminInviteInfo {
+  const AdminInviteInfo({
+    required this.name,
+    required this.email,
+    required this.roleName,
+    required this.expiresAt,
+  });
+  factory AdminInviteInfo.fromJson(Map<String, dynamic> j) => AdminInviteInfo(
+    name: j['name'] as String? ?? '',
+    email: j['email'] as String? ?? '',
+    roleName: j['role_name'] as String? ?? '',
+    expiresAt: DateTime.parse(j['expires_at'] as String),
+  );
+  final String name;
+  final String email;
+  final String roleName;
+  final DateTime expiresAt;
+}

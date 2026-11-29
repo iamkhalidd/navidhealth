@@ -270,3 +270,25 @@ class _ReasonDialogState extends State<_ReasonDialog> {
     ],
   );
 }
+
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// A short local date and time, like "3 Dec, 14:05".
+String liveWhen(DateTime t) {
+  final l = t.toLocal();
+  String two(int v) => v.toString().padLeft(2, '0');
+  return '${l.day} ${_months[l.month - 1]}, ${two(l.hour)}:${two(l.minute)}';
+}

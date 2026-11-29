@@ -69,10 +69,64 @@ Map<String, dynamic> _partner(
   'created_at': _inUtc(const Duration(days: -3)),
 };
 
+const _roleNames = {
+  'super': 'Super admin',
+  'medical': 'Medical director',
+  'support': 'Support',
+  'finance': 'Finance',
+};
+
+const _perms = {
+  'super': [
+    'overview',
+    'doctors',
+    'partners',
+    'support',
+    'refunds',
+    'refunds.request',
+    'refunds.decide',
+    'audit',
+    'staff',
+  ],
+  'medical': ['overview', 'doctors', 'partners', 'support', 'audit'],
+  'support': ['overview', 'support', 'refunds', 'refunds.request'],
+  'finance': ['overview', 'refunds', 'refunds.request', 'refunds.decide'],
+};
+
+Map<String, dynamic> _staff(
+  String id,
+  String name,
+  String role,
+  String status, {
+  bool you = false,
+}) => {
+  'id': id,
+  'name': name,
+  'email': '${name.split(' ').first.toLowerCase()}@navid.test',
+  'phone': '•••• 0142',
+  'role': role,
+  'role_name': _roleNames[role],
+  'status': status,
+  'authenticator': status == 'active',
+  'you': you,
+  'last_active_at': status == 'active'
+      ? _inUtc(const Duration(hours: -1))
+      : null,
+  'invite_expires_at': status == 'invited'
+      ? _inUtc(const Duration(days: 3))
+      : null,
+};
+
 /// A small stand-in for the admin side of the Navid API.
 class AdminServer {
-  AdminServer({this.role = 'admin', this.totpOn = false});
+  AdminServer({
+    this.role = 'admin',
+    this.totpOn = false,
+    this.adminRole = 'super',
+  });
   final String role;
+  final String adminRole;
+  final staff = [_staff('u2', 'Bisi Adeyemi', 'support', 'active')];
   bool totpOn;
   final calls = <String>[];
   Map<String, dynamic>? review;
@@ -132,6 +186,103 @@ class AdminServer {
         return _json({'ok': true});
       case 'POST /v1/auth/logout':
         return _json({'ok': true});
+      case 'GET /v1/admin/me':
+        return _json({
+          'id': 'u1',
+          'name': 'Ops Lead',
+          'email': 'ops@navid.test',
+          'phone': '•••• 0142',
+          'role': adminRole,
+          'role_name': _roleNames[adminRole],
+          'permissions': _perms[adminRole],
+          'sessions': [
+            {
+              'id': 's1',
+              'device': 'Chrome on Windows',
+              'platform': 'web',
+              'last_used_at': _inUtc(Duration.zero),
+              'current': true,
+            },
+            {
+              'id': 's2',
+              'device': 'Safari on Mac',
+              'platform': 'web',
+              'last_used_at': _inUtc(const Duration(days: -2)),
+              'current': false,
+            },
+          ],
+        });
+      case 'POST /v1/admin/me/password':
+        if (body['current_password'] != 'old-password') {
+          return _json({
+            'error': {
+              'code': 'wrong_password',
+              'message': 'That isn’t your current password.',
+            },
+          }, 400);
+        }
+        return _json({'ok': true});
+      case 'POST /v1/admin/me/sign-out-others':
+        return _json({'ended': 1});
+      case 'GET /v1/admin/staff':
+        return _json({
+          'staff': [
+            _staff('u1', 'Ops Lead', 'super', 'active', you: true),
+            ...staff,
+          ],
+          'roles': [
+            for (final r in _roleNames.entries)
+              {'id': r.key, 'name': r.value, 'about': 'Can do ${r.value} work'},
+          ],
+        });
+      case 'POST /v1/admin/staff':
+        final s = _staff(
+          'u9',
+          body['name'] as String,
+          body['role'] as String,
+          'invited',
+        );
+        staff.add(s);
+        return _json({
+          'staff': s,
+          'token': 'tok123',
+          'expires_at': _inUtc(const Duration(days: 3)),
+        });
+      case 'PATCH /v1/admin/staff/u2':
+        staff[0] = _staff(
+          'u2',
+          'Bisi Adeyemi',
+          body['role'] as String,
+          'active',
+        );
+        return _json(staff[0]);
+      case 'POST /v1/admin/staff/u2/disable':
+        staff[0] = _staff('u2', 'Bisi Adeyemi', 'support', 'disabled');
+        return _json({'staff': staff[0], 'removed': false});
+      case 'POST /v1/admin/staff/u2/reset-authenticator':
+        return _json(staff[0]);
+      case 'POST /v1/admin-invite/check':
+        if (body['token'] != 'tok123') {
+          return _json({
+            'error': {
+              'code': 'invite_invalid',
+              'message': 'This invite link has expired or was already used.',
+            },
+          }, 410);
+        }
+        return _json({
+          'name': 'Tunde Bakare',
+          'email': 'tunde@navid.test',
+          'role_name': 'Finance',
+          'expires_at': _inUtc(const Duration(days: 2)),
+        });
+      case 'POST /v1/admin-invite/accept':
+        return _json({
+          'name': 'Tunde Bakare',
+          'email': 'tunde@navid.test',
+          'role_name': 'Finance',
+          'expires_at': _inUtc(const Duration(days: 2)),
+        });
       case 'GET /v1/admin/overview':
         return _json({
           'period': r.url.queryParameters['period'],
@@ -529,5 +680,162 @@ void main() {
     expect(server.csvQuery, {'format': 'csv', 'action': 'emergency'});
     expect(copied, startsWith('id,at,actor'));
     expect(find.textContaining('Copied 2 entries as CSV'), findsOneWidget);
+  });
+
+  testWidgets('live admin: invite staff, change role, remove access', (
+    tester,
+  ) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true);
+    final state = await signedIn(server);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/staff'),
+    );
+    await step(tester, 8);
+    expect(find.text('Bisi Adeyemi'), findsOneWidget);
+    expect(find.text('You'), findsOneWidget);
+    expect(find.text('Staff'), findsWidgets);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Invite'));
+    await step(tester);
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Tunde Bakare');
+    await tester.enterText(fields.at(1), 'tunde@navid.test');
+    await tester.enterText(fields.at(2), '08031234567');
+    await tester.tap(find.text('Finance').first);
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Create invite'));
+    await step(tester, 8);
+    expect(server.bodies['POST /v1/admin/staff'], {
+      'name': 'Tunde Bakare',
+      'email': 'tunde@navid.test',
+      'phone': '08031234567',
+      'role': 'finance',
+    });
+    expect(find.textContaining('/#/admin/invite?token=tok123'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await step(tester);
+    expect(find.text('Tunde Bakare'), findsOneWidget);
+    expect(find.text('Invited'), findsOneWidget);
+
+    await tester.tap(find.text('Change role').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Medical director').last);
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await step(tester, 8);
+    expect(server.bodies['PATCH /v1/admin/staff/u2'], {'role': 'medical'});
+
+    await tester.tap(find.text('Remove access').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Left the company');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Remove access'));
+    await step(tester, 8);
+    expect(server.bodies['POST /v1/admin/staff/u2/disable'], {
+      'reason': 'Left the company',
+    });
+    expect(find.text('Access removed'), findsOneWidget);
+    expect(find.text('Give access back'), findsOneWidget);
+  });
+
+  testWidgets('live admin: my account, password and devices', (tester) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true);
+    final state = await signedIn(server);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/account'),
+    );
+    await step(tester, 8);
+    expect(find.text('Super admin'), findsWidgets);
+    expect(find.text('This device'), findsOneWidget);
+    expect(find.text('Safari on Mac'), findsOneWidget);
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'not-it');
+    await tester.enterText(fields.at(1), 'brand-new-pass');
+    await tester.enterText(fields.at(2), 'brand-new-pass');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Change password'));
+    await step(tester);
+    expect(find.text('That isn’t your current password.'), findsOneWidget);
+
+    await tester.enterText(fields.at(0), 'old-password');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Change password'));
+    await step(tester);
+    expect(server.bodies['POST /v1/admin/me/password'], {
+      'current_password': 'old-password',
+      'new_password': 'brand-new-pass',
+    });
+    expect(find.textContaining('Password changed'), findsOneWidget);
+
+    await tester.tap(find.text('Sign out all other devices'));
+    await step(tester);
+    expect(server.calls, contains('POST /v1/admin/me/sign-out-others'));
+    expect(find.text('Signed out 1 other device.'), findsOneWidget);
+  });
+
+  testWidgets('live admin: finance only sees what it needs', (tester) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true, adminRole: 'finance');
+    final state = await signedIn(server);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/staff'),
+    );
+    await step(tester, 8);
+    expect(server.calls, isNot(contains('GET /v1/admin/staff')));
+    expect(find.text('Refunds'), findsWidgets);
+    expect(find.text('Doctor approvals'), findsNothing);
+    expect(find.text('Audit log'), findsNothing);
+    expect(find.text('Staff'), findsNothing);
+    expect(find.text('My account'), findsOneWidget);
+  });
+
+  testWidgets('live admin: accept an invite and choose a password', (
+    tester,
+  ) async {
+    await desktop(tester);
+    final server = AdminServer();
+    final state = DoctorState(api: apiFor(server), adminApp: true);
+    await tester.pumpWidget(
+      NavidAdminApp(
+        state: state,
+        initialLocation: '/admin/invite?token=tok123',
+      ),
+    );
+    await step(tester, 8);
+    expect(find.text('Welcome, Tunde'), findsOneWidget);
+
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'a-long-password');
+    await tester.enterText(fields.at(1), 'a-long-password');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Set password'));
+    await step(tester);
+    expect(server.bodies['POST /v1/admin-invite/accept'], {
+      'token': 'tok123',
+      'password': 'a-long-password',
+    });
+    expect(find.text('You’re all set'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await step(tester);
+    expect(find.text("You’re all set"), findsNothing);
+  });
+
+  testWidgets('live admin: a used invite link says so', (tester) async {
+    await desktop(tester);
+    final server = AdminServer();
+    final state = DoctorState(api: apiFor(server), adminApp: true);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/invite?token=old'),
+    );
+    await step(tester, 8);
+    expect(find.text('This link doesn’t work'), findsOneWidget);
+    expect(
+      find.text('This invite link has expired or was already used.'),
+      findsOneWidget,
+    );
   });
 }

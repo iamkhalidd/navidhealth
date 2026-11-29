@@ -178,6 +178,97 @@ class NavidApi {
 
   // ---------- admin console ----------
 
+  /// Who I am in the console and what my role allows.
+  Future<AdminMe> adminMe() async =>
+      AdminMe.fromJson(await _call('GET', '/v1/admin/me'));
+
+  /// Sets a new password. Every other device is signed out.
+  Future<void> changeAdminPassword(String current, String next) => _call(
+    'POST',
+    '/v1/admin/me/password',
+    body: {'current_password': current, 'new_password': next},
+  );
+
+  /// Signs out my other devices, or just [sessionId]. Returns how many.
+  Future<int> signOutOtherDevices({String? sessionId}) async {
+    final j = await _call(
+      'POST',
+      '/v1/admin/me/sign-out-others',
+      body: {'session_id': ?sessionId},
+    );
+    return j['ended'] as int? ?? 0;
+  }
+
+  Future<AdminStaffList> adminStaff() async =>
+      AdminStaffList.fromJson(await _call('GET', '/v1/admin/staff'));
+
+  Future<AdminInvite> inviteAdmin({
+    required String name,
+    required String email,
+    required String phone,
+    required String role,
+  }) async => AdminInvite.fromJson(
+    await _call(
+      'POST',
+      '/v1/admin/staff',
+      body: {'name': name, 'email': email, 'phone': phone, 'role': role},
+    ),
+  );
+
+  String _staffPath(String id, [String tail = '']) =>
+      '/v1/admin/staff/${Uri.encodeComponent(id)}$tail';
+
+  Future<AdminInvite> resendAdminInvite(String id) async =>
+      AdminInvite.fromJson(await _call('POST', _staffPath(id, '/invite')));
+
+  Future<AdminStaff> setAdminRole(String id, String role) async =>
+      AdminStaff.fromJson(
+        await _call('PATCH', _staffPath(id), body: {'role': role}),
+      );
+
+  /// Null when an unused invite was cancelled (the account is gone).
+  Future<AdminStaff?> disableAdmin(String id, {String reason = ''}) async {
+    final j = await _call(
+      'POST',
+      _staffPath(id, '/disable'),
+      body: {'reason': reason},
+    );
+    final s = j['staff'];
+    return s == null ? null : AdminStaff.fromJson(s as Map<String, dynamic>);
+  }
+
+  Future<AdminStaff> enableAdmin(String id) async =>
+      AdminStaff.fromJson(await _call('POST', _staffPath(id, '/enable')));
+
+  Future<AdminStaff> resetAdminAuthenticator(String id) async =>
+      AdminStaff.fromJson(
+        await _call('POST', _staffPath(id, '/reset-authenticator')),
+      );
+
+  /// Who an invite link is for. No sign-in needed.
+  Future<AdminInviteInfo> checkAdminInvite(String token) async =>
+      AdminInviteInfo.fromJson(
+        await _call(
+          'POST',
+          '/v1/admin-invite/check',
+          body: {'token': token},
+          auth: false,
+        ),
+      );
+
+  /// Sets the new admin's password from their invite link.
+  Future<AdminInviteInfo> acceptAdminInvite(
+    String token,
+    String password,
+  ) async => AdminInviteInfo.fromJson(
+    await _call(
+      'POST',
+      '/v1/admin-invite/accept',
+      body: {'token': token, 'password': password},
+      auth: false,
+    ),
+  );
+
   /// period: today, week or month.
   Future<AdminOverview> adminOverview(String period) async =>
       AdminOverview.fromJson(

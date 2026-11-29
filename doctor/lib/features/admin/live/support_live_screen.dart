@@ -92,12 +92,16 @@ class _SupportLiveScreenState extends State<SupportLiveScreen> {
   Future<void> _load() async {
     final state = AppScope.read(context);
     try {
-      final results = await Future.wait([
-        _api.adminTickets(
-          filter: _filter.name,
-          status: _resolved ? 'resolved' : null,
-        ),
-        _api.adminRefunds(),
+      final results = await Future.wait<Object>([
+        state.adminCan(n.AdminPerm.support)
+            ? _api.adminTickets(
+                filter: _filter.name,
+                status: _resolved ? 'resolved' : null,
+              )
+            : Future.value(<n.AdminTicket>[]),
+        state.adminCan(n.AdminPerm.refunds)
+            ? _api.adminRefunds()
+            : Future.value(<n.AdminRefund>[]),
       ]);
       if (!mounted) return;
       setState(() {
@@ -203,6 +207,25 @@ class _SupportLiveScreenState extends State<SupportLiveScreen> {
               ],
               children: [detail],
             ),
+          );
+        }
+        // Finance: refunds only, no tickets.
+        if (!AppScope.of(context).adminCan(n.AdminPerm.support)) {
+          return LivePage(
+            page: AdminPage.support,
+            title: 'Refunds',
+            subtitle: 'Over ₦20,000, a second admin must approve.',
+            children: [
+              if (_waiting.isNotEmpty)
+                _WaitingRefunds(refunds: _waiting, onChanged: _changed)
+              else
+                LiveStatus(
+                  loading: tickets == null && _error == null,
+                  error: _error,
+                  empty: 'No refunds waiting for a decision.',
+                  onRetry: _load,
+                ),
+            ],
           );
         }
         return LivePage(
@@ -340,19 +363,25 @@ class _RefundRowState extends State<_RefundRow> {
               ],
             ),
           ),
-          FilledButton(
-            onPressed: _busy
-                ? null
-                : () => _run(
-                    () => api.approveRefund(r.id),
-                    'Refund approved. It goes back the way they paid.',
-                  ),
-            child: const Text('Approve'),
-          ),
-          OutlinedButton(
-            onPressed: _busy ? null : _reject,
-            child: const Text('Reject'),
-          ),
+          if (AppScope.of(context).adminCan(n.AdminPerm.refundDecide)) ...[
+            FilledButton(
+              onPressed: _busy
+                  ? null
+                  : () => _run(
+                      () => api.approveRefund(r.id),
+                      'Refund approved. It goes back the way they paid.',
+                    ),
+              child: const Text('Approve'),
+            ),
+            OutlinedButton(
+              onPressed: _busy ? null : _reject,
+              child: const Text('Reject'),
+            ),
+          ] else
+            Text(
+              'Finance approves this.',
+              style: jakarta(12, FontWeight.w600, color: NavidColors.muted),
+            ),
         ],
       ),
     );
@@ -584,6 +613,7 @@ class _DetailState extends State<_Detail> {
     final resolved = row.status == 'resolved';
     final openRefund = t.refunds.any((r) => r.waiting);
     final canRefund =
+        AppScope.of(context).adminCan(n.AdminPerm.refundRequest) &&
         t.paymentId != null &&
         t.priceKobo != null &&
         t.priceKobo! > 0 &&

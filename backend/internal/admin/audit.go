@@ -72,7 +72,7 @@ func parseAudit(f AuditFilter) (*auditQuery, error) {
 	}
 	if f.Area != "" {
 		switch f.Area {
-		case "chart", "application", "support", "partner", "audit_log", "payment":
+		case "chart", "application", "support", "partner", "audit_log", "payment", "staff":
 		default:
 			return nil, bad("bad_area", "That isn't an access log area.")
 		}
