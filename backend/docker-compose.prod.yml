@@ -25,7 +25,7 @@ services:
       NAVID_LOG_LEVEL: ${NAVID_LOG_LEVEL:-info}
       DATABASE_URL: postgres://navid:${POSTGRES_PASSWORD:?}@navid-db:5432/navid?sslmode=disable
       NAVID_DB_MAX_CONNS: ${NAVID_DB_MAX_CONNS:-20}
-      NAVID_CORS_ORIGINS: ${NAVID_CORS_ORIGINS:-https://admin.navid.kleelab.com}
+      NAVID_CORS_ORIGINS: ${NAVID_CORS_ORIGINS:-https://navid-admin.kleelab.com,https://admin.navid.kleelab.com}
       # Traefik reaches the API over dokploy-network (10.0.1.0/24 on this server).
       NAVID_TRUSTED_PROXIES: ${NAVID_TRUSTED_PROXIES:-10.0.1.0/24}
       NAVID_JWT_SECRET: ${NAVID_JWT_SECRET:?}

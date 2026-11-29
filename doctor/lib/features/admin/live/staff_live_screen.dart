@@ -540,7 +540,7 @@ class _LinkDialog extends StatelessWidget {
     final base = Uri.base;
     final origin = base.scheme.startsWith('http')
         ? base.origin
-        : 'https://admin.navid.kleelab.com';
+        : 'https://navid-admin.kleelab.com';
     return '$origin/#/admin/invite?token=${invite.token}';
   }
 
