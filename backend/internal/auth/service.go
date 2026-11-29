@@ -649,6 +649,7 @@ type Me struct {
 	Email       *string        `json:"email"`
 	Language    string         `json:"language"`
 	TOTPEnabled bool           `json:"totp_enabled"`
+	DisplayName *string        `json:"display_name,omitempty"` // staff accounts
 	Patient     *PatientInfo   `json:"patient,omitempty"`
 	Doctor      *DoctorSummary `json:"doctor,omitempty"`
 }
@@ -672,9 +673,10 @@ type DoctorSummary struct {
 func (s *Service) Me(ctx context.Context, userID string) (*Me, error) {
 	var m Me
 	err := s.db.QueryRow(ctx, `
-		SELECT id, role::text, status::text, phone, email::text, language, totp_enabled_at IS NOT NULL
+		SELECT id, role::text, status::text, phone, email::text, language, totp_enabled_at IS NOT NULL,
+		       nullif(display_name, '')
 		FROM users WHERE id = $1`, userID).
-		Scan(&m.ID, &m.Role, &m.Status, &m.Phone, &m.Email, &m.Language, &m.TOTPEnabled)
+		Scan(&m.ID, &m.Role, &m.Status, &m.Phone, &m.Email, &m.Language, &m.TOTPEnabled, &m.DisplayName)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, httpx.ErrUnauthorized
 	}

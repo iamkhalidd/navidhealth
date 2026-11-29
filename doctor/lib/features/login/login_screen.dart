@@ -338,11 +338,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 semanticsLabel: 'Pharmacist? Check a prescription code',
                 onTap: () => context.push('/pharmacy/check'),
               ),
-              _InlineLink(
-                'Admin console',
-                semanticsLabel: 'Navid staff? Admin console',
-                onTap: () => context.push('/admin'),
-              ),
             ],
           ),
         ],

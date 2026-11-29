@@ -5,6 +5,7 @@ import 'package:navid_api/navid_api.dart' as n;
 
 import 'package:material_symbols_icons/symbols.dart';
 
+import '../data/admin_data.dart';
 import '../data/audit_data.dart';
 import '../data/demo_data.dart';
 
@@ -196,5 +197,33 @@ AccessEntry accessFrom(n.DoctorAuditItem x) {
     what: x.what,
     note: x.record.isEmpty ? null : x.record,
     when: '${l.day} ${_months[l.month - 1]}\n${clock(x.at)}',
+  );
+}
+
+/// A doctor applicant from the admin queue.
+Applicant applicantFrom(n.AdminApplicant a, {DateTime? now}) {
+  final waited = (now ?? DateTime.now()).difference(a.appliedAt);
+  final waiting = switch (waited) {
+    Duration(inMinutes: < 60) => 'Just now',
+    Duration(inHours: < 24) => '${waited.inHours} h',
+    Duration(inDays: 1) => '1 day',
+    _ => '${waited.inDays} days',
+  };
+  return Applicant(
+    id: a.id,
+    name: a.name,
+    specialty: a.specialty,
+    waiting: waiting,
+    meta: [
+      'MDCN ${a.folio}',
+      if (a.years > 0)
+        '${a.years} ${a.years == 1 ? 'year' : 'years'} practising',
+    ].join(' · '),
+    live: true,
+    askedMore: a.status == 'more_info',
+    lastReason: a.lastReason,
+    approvals: a.approvals,
+    needs: a.approvalsNeeded,
+    youApproved: a.youApproved,
   );
 }

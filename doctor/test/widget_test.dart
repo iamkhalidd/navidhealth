@@ -11,6 +11,7 @@ import 'package:navid_doctor/data/partners_data.dart';
 import 'package:navid_doctor/data/rx_data.dart';
 import 'package:navid_doctor/data/support_data.dart';
 import 'package:navid_doctor/main.dart';
+import 'package:navid_doctor/main_admin.dart' show NavidAdminApp;
 
 void phoneSize(WidgetTester tester, {double height = 844}) {
   tester.view.physicalSize = Size(390 * 3, height * 3);
@@ -1237,7 +1238,7 @@ void adminTests() {
       addTearDown(tester.view.reset);
       final s = state ?? DoctorState();
       await tester.pumpWidget(
-        NavidDoctorApp(state: s, initialLocation: '/admin/doctors'),
+        NavidAdminApp(state: s, initialLocation: '/admin/doctors'),
       );
       await tester.pumpAndSettle();
       return s;
@@ -1355,7 +1356,7 @@ void adminAuditTests() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final s = state ?? DoctorState();
-      await tester.pumpWidget(NavidDoctorApp(state: s, initialLocation: at));
+      await tester.pumpWidget(NavidAdminApp(state: s, initialLocation: at));
       await tester.pumpAndSettle();
       return s;
     }
@@ -1474,7 +1475,7 @@ void adminOverviewTests() {
       addTearDown(tester.view.reset);
       final s = state ?? DoctorState();
       await tester.pumpWidget(
-        NavidDoctorApp(state: s, initialLocation: '/admin'),
+        NavidAdminApp(state: s, initialLocation: '/admin'),
       );
       await tester.pumpAndSettle();
       return s;
@@ -1519,13 +1520,16 @@ void adminOverviewTests() {
       expect(find.text('Alpha Pharmacy · Ring Road'), findsOneWidget);
     });
 
-    testWidgets('phone stacks everything and opens from login', (tester) async {
+    testWidgets('phone stacks everything; doctor app has no admin link', (
+      tester,
+    ) async {
       tester.view.physicalSize = const Size(390, 2400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(NavidDoctorApp(state: DoctorState()));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Admin console'));
+      expect(find.text('Admin console'), findsNothing);
+      await tester.pumpWidget(NavidAdminApp(state: DoctorState()));
       await tester.pumpAndSettle();
       expect(find.text('ADMIN'), findsNothing);
       expect(find.text('Needs a person'), findsOneWidget);
@@ -1555,7 +1559,7 @@ void supportTests() {
       addTearDown(tester.view.reset);
       final s = DoctorState();
       await tester.pumpWidget(
-        NavidDoctorApp(state: s, initialLocation: '/admin/support'),
+        NavidAdminApp(state: s, initialLocation: '/admin/support'),
       );
       await tester.pumpAndSettle();
       return s;
@@ -1665,7 +1669,7 @@ void supportTests() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(
-        NavidDoctorApp(state: DoctorState(), initialLocation: '/admin'),
+        NavidAdminApp(state: DoctorState(), initialLocation: '/admin'),
       );
       await tester.pumpAndSettle();
       await tester.tap(find.text('23 open tickets'));
@@ -1703,7 +1707,7 @@ void partnersTests() {
       addTearDown(tester.view.reset);
       final s = DoctorState();
       await tester.pumpWidget(
-        NavidDoctorApp(state: s, initialLocation: '/admin/partners'),
+        NavidAdminApp(state: s, initialLocation: '/admin/partners'),
       );
       await tester.pumpAndSettle();
       return s;

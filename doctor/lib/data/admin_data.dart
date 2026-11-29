@@ -24,6 +24,12 @@ class Applicant {
     required this.waiting,
     required this.meta,
     this.fails = const {},
+    this.live = false,
+    this.askedMore = false,
+    this.lastReason,
+    this.approvals = 0,
+    this.needs = 1,
+    this.youApproved = false,
   });
 
   final String id;
@@ -40,6 +46,18 @@ class Applicant {
   final Set<int> fails;
 
   bool get blocked => fails.isNotEmpty;
+
+  /// From the server: checks are marked by the admin, not precomputed.
+  final bool live;
+
+  /// Live: an admin asked for a document and it hasn't come back yet.
+  final bool askedMore;
+  final String? lastReason;
+
+  /// Live: approvals so far in this round, and how many are needed.
+  final int approvals;
+  final int needs;
+  final bool youApproved;
 
   String get initials {
     final parts = name.replaceFirst('Dr. ', '').split(' ');
@@ -127,17 +145,22 @@ String suggestedAsk(Applicant a) {
 }
 
 class AdminDecision {
-  const AdminDecision(this.decision, this.reason);
+  const AdminDecision(this.decision, this.reason, [this.message]);
   final Decision decision;
   final String? reason;
 
-  String get text => switch (decision) {
-    Decision.approved =>
-      'Approved. The doctor gets an SMS and can sign in. Logged as '
-          '$adminName.',
-    Decision.askedMore =>
-      'Asked for: $reason. The application waits until a new file arrives.',
-    Decision.rejected =>
-      'Rejected: $reason. The doctor can apply again in 30 days.',
-  };
+  /// Live: the server's own words for what happened.
+  final String? message;
+
+  String get text =>
+      message ??
+      switch (decision) {
+        Decision.approved =>
+          'Approved. The doctor gets an SMS and can sign in. Logged as '
+              '$adminName.',
+        Decision.askedMore =>
+          'Asked for: $reason. The application waits until a new file arrives.',
+        Decision.rejected =>
+          'Rejected: $reason. The doctor can apply again in 30 days.',
+      };
 }

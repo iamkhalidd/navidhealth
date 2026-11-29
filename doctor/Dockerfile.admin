@@ -1,0 +1,16 @@
+# Admin website: Flutter web build served by nginx.
+# Built from the repo root (compose context ..) so the shared packages are in.
+FROM ghcr.io/cirruslabs/flutter:stable AS build
+ARG NAVID_API=https://api.navid.kleelab.com
+WORKDIR /src
+COPY packages packages
+COPY doctor/pubspec.yaml doctor/pubspec.lock doctor/
+RUN cd doctor && flutter pub get
+COPY doctor doctor
+RUN cd doctor && flutter build web --release -t lib/main_admin.dart \
+      --dart-define=NAVID_API=${NAVID_API}
+
+FROM nginx:1.29-alpine
+COPY doctor/admin.nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=build /src/doctor/build/web /usr/share/nginx/html
+EXPOSE 80

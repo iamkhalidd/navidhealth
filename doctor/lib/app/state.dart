@@ -33,6 +33,7 @@ class DoctorState extends ChangeNotifier {
     this.api,
     this.pollEvery = const Duration(seconds: 15),
     CallSessionFactory? callSession,
+    this.adminApp = false,
   })
     // ignore: prefer_initializing_formals
     : _signedIn = signedIn,
@@ -42,6 +43,10 @@ class DoctorState extends ChangeNotifier {
   }
 
   final n.NavidApi? api;
+
+  /// The admin website: only admin accounts may sign in.
+  final bool adminApp;
+  String get _role => adminApp ? 'admin' : 'doctor';
 
   /// Makes the video/audio connection for a live call. Tests pass a fake.
   final CallSessionFactory newCallSession;
@@ -121,7 +126,7 @@ class DoctorState extends ChangeNotifier {
     if (api == null || !await api.restore()) return;
     try {
       final me = await api.me();
-      if (me.role != 'doctor') {
+      if (me.role != _role) {
         await api.signOut();
         return;
       }
@@ -143,13 +148,19 @@ class DoctorState extends ChangeNotifier {
     final api = this.api!;
     await api.secondStep(challengeId, code);
     final me = await api.me();
-    if (me.role != 'doctor') {
+    if (me.role != _role) {
       await api.signOut();
-      throw const n.ApiException(
-        403,
-        'not_doctor',
-        'This account is not a doctor account. Use the Navid app instead.',
-      );
+      throw adminApp
+          ? const n.ApiException(
+              403,
+              'not_admin',
+              'This account is not a Navid admin account.',
+            )
+          : const n.ApiException(
+              403,
+              'not_doctor',
+              'This account is not a doctor account. Use the Navid app instead.',
+            );
     }
     _applyMe(me);
     signIn();
@@ -157,6 +168,8 @@ class DoctorState extends ChangeNotifier {
 
   void _applyMe(n.Me me) {
     _userId = me.id;
+    needsTotp = !me.totpEnabled;
+    adminDisplayName = me.displayName ?? me.email ?? 'Navid admin';
     final d = me.doctor;
     if (d != null) {
       final title = d.title.trim().isEmpty ? 'Dr.' : d.title.trim();
@@ -167,6 +180,13 @@ class DoctorState extends ChangeNotifier {
 
   void _clearSession() {
     _signedIn = false;
+    needsTotp = false;
+    _overview.clear();
+    overviewError = null;
+    _liveApplicants = null;
+    applicantsError = null;
+    _marks.clear();
+    _liveResults.clear();
     _consults = [];
     todayLoaded = false;
     _nextId = null;
@@ -1213,11 +1233,134 @@ class DoctorState extends ChangeNotifier {
   final Map<String, AdminDecision> _decisions = {};
   final List<AccessEntry> _adminLog = [];
 
-  /// Newest applications first, then the demo queue.
-  List<Applicant> get applicants => [..._submitted.reversed, ...demoApplicants];
+  /// Newest applications first, then the demo queue. Live: the server's
+  /// queue, plus any decided here since it was loaded.
+  List<Applicant> get applicants => isDemo
+      ? [..._submitted.reversed, ...demoApplicants]
+      : (_liveApplicants ?? const []);
   AdminDecision? decisionFor(String id) => _decisions[id];
   int get openApplications =>
       applicants.where((a) => !_decisions.containsKey(a.id)).length;
+
+  // ---------- live: admin ----------
+
+  /// Live admin: no authenticator yet, so the console stays shut until one
+  /// is set up.
+  bool needsTotp = false;
+
+  /// Who is signed in to the admin console.
+  String adminDisplayName = adminName;
+  String get adminRoleLabel => isDemo ? adminRole : 'Admin';
+
+  /// Starts authenticator setup: the secret and QR link.
+  Future<n.TotpSetup> startTotp() => api!.startTotp();
+
+  /// Turns the authenticator on. Throws [n.ApiException] on a wrong code.
+  Future<void> confirmTotp(String code) async {
+    await api!.confirmTotp(code);
+    needsTotp = false;
+    notifyListeners();
+  }
+
+  final Map<Period, n.AdminOverview> _overview = {};
+  String? overviewError;
+
+  /// Live overview for [p], once loaded.
+  n.AdminOverview? overviewFor(Period p) => _overview[p];
+
+  /// The latest overview, for queue counts in the sidebar.
+  n.AdminOverview? get latestOverview =>
+      _overview[Period.today] ?? _overview.values.firstOrNull;
+
+  Future<void> loadOverview(Period p) async {
+    final api = this.api;
+    if (api == null) return;
+    try {
+      _overview[p] = await api.adminOverview(switch (p) {
+        Period.today => 'today',
+        Period.week => 'week',
+        Period.month => 'month',
+      });
+      overviewError = null;
+    } on n.ApiException catch (e) {
+      overviewError = e.message;
+    }
+    notifyListeners();
+  }
+
+  List<Applicant>? _liveApplicants;
+  String? applicantsError;
+  bool get applicantsLoaded => isDemo || _liveApplicants != null;
+
+  /// The checks the server asks for, by key, in order.
+  List<n.AdminCheck> liveChecks = const [];
+
+  /// What this admin has ticked so far, per applicant: check key → passed.
+  final Map<String, Map<String, bool>> _marks = {};
+
+  /// Results from the server for decisions made here.
+  final Map<String, n.AdminReviewResult> _liveResults = {};
+
+  Future<void> loadApplicants() async {
+    final api = this.api;
+    if (api == null) return;
+    try {
+      final list = await api.adminApplicants();
+      liveChecks = list.checks;
+      final fresh = [for (final a in list.applicants) live.applicantFrom(a)];
+      // Keep ones decided here this session, so the result stays on screen.
+      final kept = (_liveApplicants ?? const <Applicant>[]).where(
+        (a) => _decisions.containsKey(a.id) && !fresh.any((f) => f.id == a.id),
+      );
+      _liveApplicants = [...fresh, ...kept];
+      for (final a in list.applicants) {
+        _marks.putIfAbsent(a.id, () => {...a.checks});
+      }
+      applicantsError = null;
+    } on n.ApiException catch (e) {
+      applicantsError = e.message;
+    }
+    notifyListeners();
+  }
+
+  /// Live: this admin's mark for a check, or null if not marked yet.
+  bool? markFor(String applicantId, String checkKey) =>
+      _marks[applicantId]?[checkKey];
+
+  void setMark(String applicantId, String checkKey, bool passed) {
+    (_marks[applicantId] ??= {})[checkKey] = passed;
+    notifyListeners();
+  }
+
+  /// Live: every check marked as passed.
+  bool allPassed(String applicantId) =>
+      liveChecks.isNotEmpty &&
+      liveChecks.every((c) => _marks[applicantId]?[c.key] == true);
+
+  /// Live decision. Unmarked checks count as not passed. Throws
+  /// [n.ApiException] with words to show.
+  Future<void> reviewApplicant(
+    String applicantId,
+    Decision decision, [
+    String? reason,
+  ]) async {
+    final marks = {
+      for (final c in liveChecks) c.key: _marks[applicantId]?[c.key] == true,
+    };
+    final r = await api!.reviewApplicant(
+      applicantId,
+      decision: switch (decision) {
+        Decision.approved => 'approved',
+        Decision.askedMore => 'asked_more',
+        Decision.rejected => 'rejected',
+      },
+      checks: marks,
+      reason: reason,
+    );
+    _liveResults[applicantId] = r;
+    _decisions[applicantId] = AdminDecision(decision, reason, r.message);
+    notifyListeners();
+  }
 
   /// Every admin decision, newest first.
   List<AccessEntry> get adminLog => List.unmodifiable(_adminLog.reversed);

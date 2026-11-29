@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'admin.dart';
 import 'clinical.dart';
 import 'doctor.dart';
 import 'models.dart';
@@ -164,6 +165,39 @@ class NavidApi {
         'sex': ?sex,
         'language': ?language,
       },
+    ),
+  );
+
+  /// Starts authenticator setup. Not used for sign-in until [confirmTotp].
+  Future<TotpSetup> startTotp() async =>
+      TotpSetup.fromJson(await _call('POST', '/v1/me/totp'));
+
+  /// Turns the authenticator on with a code from the app.
+  Future<void> confirmTotp(String code) async =>
+      _call('POST', '/v1/me/totp/confirm', body: {'code': code.trim()});
+
+  // ---------- admin console ----------
+
+  /// period: today, week or month.
+  Future<AdminOverview> adminOverview(String period) async =>
+      AdminOverview.fromJson(
+        await _call('GET', '/v1/admin/overview', query: {'period': period}),
+      );
+
+  Future<AdminApplicantList> adminApplicants() async =>
+      AdminApplicantList.fromJson(await _call('GET', '/v1/admin/doctors'));
+
+  /// decision: approved, asked_more or rejected. [checks] needs every check.
+  Future<AdminReviewResult> reviewApplicant(
+    String doctorId, {
+    required String decision,
+    required Map<String, bool> checks,
+    String? reason,
+  }) async => AdminReviewResult.fromJson(
+    await _call(
+      'POST',
+      '/v1/admin/doctors/${Uri.encodeComponent(doctorId)}/review',
+      body: {'decision': decision, 'checks': checks, 'reason': ?reason},
     ),
   );
 

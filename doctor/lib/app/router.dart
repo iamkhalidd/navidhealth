@@ -1,10 +1,5 @@
 import 'package:go_router/go_router.dart';
 
-import '../features/admin/admin_overview_screen.dart';
-import '../features/admin/audit_log_screen.dart';
-import '../features/admin/partners_screen.dart';
-import '../features/admin/support_screen.dart';
-import '../features/admin/doctor_approvals_screen.dart';
 import '../features/audit/access_log_screen.dart';
 import '../features/call/consult_call_screen.dart';
 import '../features/escalate/escalate_screen.dart';
@@ -38,8 +33,6 @@ GoRouter buildRouter(DoctorState state, {String initialLocation = '/d/login'}) {
           loc == '/web/login' ||
           loc == '/d/signup' ||
           loc == '/pharmacy/check' ||
-          loc == '/admin' ||
-          loc.startsWith('/admin/') ||
           loc.startsWith('/d/soon');
       if (!state.signedIn && !isOpen) return '/d/login';
       if (state.signedIn && loc == '/d/login') return '/d/today';
@@ -50,17 +43,6 @@ GoRouter buildRouter(DoctorState state, {String initialLocation = '/d/login'}) {
       GoRoute(path: '/d/login', builder: (_, _) => const LoginScreen()),
       GoRoute(path: '/web/login', builder: (_, _) => const WebAuthScreen()),
       GoRoute(path: '/d/signup', builder: (_, _) => const SignupScreen()),
-      GoRoute(path: '/admin', builder: (_, _) => const AdminOverviewScreen()),
-      GoRoute(
-        path: '/admin/doctors',
-        builder: (_, _) => const DoctorApprovalsScreen(),
-      ),
-      GoRoute(path: '/admin/audit', builder: (_, _) => const AuditLogScreen()),
-      GoRoute(path: '/admin/support', builder: (_, _) => const SupportScreen()),
-      GoRoute(
-        path: '/admin/partners',
-        builder: (_, _) => const PartnersScreen(),
-      ),
       GoRoute(
         path: '/pharmacy/check',
         builder: (_, _) => const PharmacyCheckScreen(),

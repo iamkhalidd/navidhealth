@@ -83,6 +83,7 @@ class Me {
     this.email,
     required this.language,
     required this.totpEnabled,
+    this.displayName,
     this.patient,
     this.doctor,
   });
@@ -95,6 +96,7 @@ class Me {
     email: j['email'] as String?,
     language: j['language'] as String? ?? 'en',
     totpEnabled: j['totp_enabled'] == true,
+    displayName: j['display_name'] as String?,
     patient: j['patient'] == null
         ? null
         : PatientInfo.fromJson(j['patient'] as Map<String, dynamic>),
@@ -110,6 +112,9 @@ class Me {
   final String? email;
   final String language;
   final bool totpEnabled;
+
+  /// Staff accounts: the name shown on decisions.
+  final String? displayName;
   final PatientInfo? patient;
   final DoctorSummary? doctor;
 }

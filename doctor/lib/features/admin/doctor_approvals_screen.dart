@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_symbols_icons/symbols.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:navid_api/navid_api.dart' as n;
 import 'package:navid_ui/navid_ui.dart';
 
 import '../../app/state.dart';
@@ -30,9 +31,18 @@ class _DoctorApprovalsScreenState extends State<DoctorApprovalsScreen> {
   });
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) AppScope.read(context).loadApplicants();
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final apps = state.applicants;
+    if (apps.isEmpty) return _empty(context, state);
     final cur = apps.firstWhere((a) => a.id == _sel, orElse: () => apps.first);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.dark,
@@ -131,6 +141,81 @@ class _DoctorApprovalsScreenState extends State<DoctorApprovalsScreen> {
   }
 }
 
+extension on _DoctorApprovalsScreenState {
+  /// Live with nobody to show: still loading, an error, or all caught up.
+  Widget _empty(BuildContext context, DoctorState state) {
+    final error = state.applicantsError;
+    final Widget note = !state.applicantsLoaded && error == null
+        ? const Center(child: CircularProgressIndicator())
+        : Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: NavidColors.line),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  error ?? 'No doctors waiting',
+                  style: jakarta(
+                    17,
+                    FontWeight.w600,
+                    color: error == null
+                        ? NavidColors.forest
+                        : NavidColors.danger,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  error == null
+                      ? 'New applications show up here as soon as a doctor '
+                            'applies.'
+                      : 'Check your connection and try again.',
+                  style: jakarta(14, FontWeight.w500, color: NavidColors.muted),
+                ),
+                const SizedBox(height: 12),
+                OutlinedButton(
+                  onPressed: state.loadApplicants,
+                  child: Text(error == null ? 'Refresh' : 'Try again'),
+                ),
+              ],
+            ),
+          );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final wide = box.maxWidth >= 1000;
+        final body = ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            AdminHeader(
+              title: 'Doctor approvals',
+              subtitle: 'Target: decide within 48 hours',
+              backLabel: 'Back',
+              onBack: !wide && context.canPop() ? () => context.pop() : null,
+              actions: [if (!wide) const _AuditButton()],
+            ),
+            const SizedBox(height: 20),
+            note,
+          ],
+        );
+        return Scaffold(
+          body: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const AdminSidebar(current: AdminPage.approvals),
+                    Expanded(child: SafeArea(child: body)),
+                  ],
+                )
+              : SafeArea(child: body),
+        );
+      },
+    );
+  }
+}
+
 class _AppList extends StatelessWidget {
   const _AppList({
     required this.apps,
@@ -187,6 +272,21 @@ class _AppRow extends StatelessWidget {
     final a = applicant;
     final (pill, bg, fg) = switch (decision) {
       final d? => (d.label, d.colors.$1, d.colors.$2),
+      null when a.youApproved => (
+        'You approved · ${a.approvals} of ${a.needs}',
+        NavidColors.mint,
+        NavidColors.greenDark,
+      ),
+      null when a.askedMore => (
+        'Asked for more',
+        NavidColors.warnSoft,
+        NavidColors.warn,
+      ),
+      null when a.live => (
+        'To review',
+        NavidColors.mint,
+        NavidColors.greenDark,
+      ),
       null when a.blocked => (
         'Check failed',
         NavidColors.dangerSoft,
@@ -274,9 +374,37 @@ class _AppRow extends StatelessWidget {
   }
 }
 
-class _Detail extends StatelessWidget {
+class _Detail extends StatefulWidget {
   const _Detail({required this.applicant});
   final Applicant applicant;
+
+  @override
+  State<_Detail> createState() => _DetailState();
+}
+
+class _DetailState extends State<_Detail> {
+  Applicant get applicant => widget.applicant;
+  bool _busy = false;
+
+  /// Demo decides at once; live asks the server and shows its words.
+  Future<void> _decide(Decision decision, [String? reason]) async {
+    final state = AppScope.read(context);
+    if (!applicant.live) {
+      state.decideApplication(applicant.id, decision, reason);
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await state.reviewApplicant(applicant.id, decision, reason);
+    } on n.ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   Future<void> _askReason(
     BuildContext context,
@@ -297,13 +425,15 @@ class _Detail extends StatelessWidget {
       ),
     );
     if (reason == null || !context.mounted) return;
-    AppScope.read(context).decideApplication(applicant.id, decision, reason);
+    await _decide(decision, reason);
   }
 
   @override
   Widget build(BuildContext context) {
     final a = applicant;
-    final decided = AppScope.of(context).decisionFor(a.id);
+    final state = AppScope.of(context);
+    final decided = state.decisionFor(a.id);
+    final blocked = a.live ? !state.allPassed(a.id) : a.blocked;
     final docs = [
       (
         Symbols.badge_rounded,
@@ -367,41 +497,63 @@ class _Detail extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 18),
-          LayoutBuilder(
-            builder: (context, box) {
-              final cols = box.maxWidth >= 600 ? 3 : 1;
-              final w = (box.maxWidth - 12 * (cols - 1)) / cols;
-              return Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final (icon, label, sub) in docs)
-                    SizedBox(
-                      width: w,
-                      child: _DocTile(
-                        icon: icon,
-                        label: label,
-                        sub: sub,
-                        compact: cols == 1,
+          if (a.live && a.lastReason != null) ...[
+            const SizedBox(height: 14),
+            Text(
+              'Last time: ${a.lastReason}',
+              style: jakarta(13, FontWeight.w600, color: NavidColors.warn),
+            ),
+          ],
+          if (!a.live) const SizedBox(height: 18),
+          if (!a.live)
+            LayoutBuilder(
+              builder: (context, box) {
+                final cols = box.maxWidth >= 600 ? 3 : 1;
+                final w = (box.maxWidth - 12 * (cols - 1)) / cols;
+                return Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (final (icon, label, sub) in docs)
+                      SizedBox(
+                        width: w,
+                        child: _DocTile(
+                          icon: icon,
+                          label: label,
+                          sub: sub,
+                          compact: cols == 1,
+                        ),
                       ),
-                    ),
-                ],
-              );
-            },
-          ),
+                  ],
+                );
+              },
+            ),
           const SizedBox(height: 18),
           Text(
             'Checks',
             style: jakarta(15, FontWeight.w600, color: NavidColors.forest),
           ),
           const SizedBox(height: 6),
-          for (final (i, label) in adminChecks.indexed)
-            _CheckRow(
-              label: label,
-              failed: a.fails.contains(i),
-              result: a.fails.contains(i) ? a.failResult(i) : 'Passed',
+          if (a.live) ...[
+            Text(
+              'Check each one against the documents the doctor sent.',
+              style: jakarta(12, FontWeight.w500, color: NavidColors.muted),
             ),
+            for (final c in state.liveChecks)
+              _MarkRow(
+                label: c.label,
+                value: state.markFor(a.id, c.key),
+                onPick: decided == null
+                    ? (v) => state.setMark(a.id, c.key, v)
+                    : null,
+              ),
+          ] else
+            for (final (i, label) in adminChecks.indexed)
+              _CheckRow(
+                label: label,
+                failed: a.fails.contains(i),
+                result: a.fails.contains(i) ? a.failResult(i) : 'Passed',
+              ),
           const SizedBox(height: 12),
           if (decided == null) ...[
             const Divider(height: 1),
@@ -411,11 +563,9 @@ class _Detail extends StatelessWidget {
               runSpacing: 10,
               children: [
                 FilledButton(
-                  onPressed: a.blocked
+                  onPressed: blocked || _busy || a.youApproved
                       ? null
-                      : () =>
-                            AppScope.read(context)
-                                .decideApplication(a.id, Decision.approved),
+                      : () => _decide(Decision.approved),
                   style: FilledButton.styleFrom(
                     backgroundColor: NavidColors.lime,
                     foregroundColor: NavidColors.forest,
@@ -426,12 +576,14 @@ class _Detail extends StatelessWidget {
                   child: const Text('Approve'),
                 ),
                 OutlinedButton(
-                  onPressed: () => _askReason(
-                    context,
-                    Decision.askedMore,
-                    askReasons,
-                    suggestedAsk(a),
-                  ),
+                  onPressed: _busy
+                      ? null
+                      : () => _askReason(
+                          context,
+                          Decision.askedMore,
+                          askReasons,
+                          suggestedAsk(a),
+                        ),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 48),
                     padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -439,12 +591,14 @@ class _Detail extends StatelessWidget {
                   child: const Text('Ask for a new document'),
                 ),
                 FilledButton(
-                  onPressed: () => _askReason(
-                    context,
-                    Decision.rejected,
-                    rejectReasons,
-                    rejectReasons.first,
-                  ),
+                  onPressed: _busy
+                      ? null
+                      : () => _askReason(
+                          context,
+                          Decision.rejected,
+                          rejectReasons,
+                          rejectReasons.first,
+                        ),
                   style: FilledButton.styleFrom(
                     backgroundColor: NavidColors.dangerSoft,
                     foregroundColor: NavidColors.danger,
@@ -459,9 +613,14 @@ class _Detail extends StatelessWidget {
             Semantics(
               liveRegion: true,
               child: Text(
-                a.blocked
-                    ? 'Approve is off until every check passes. Ask for a new '
-                          'document instead.'
+                a.youApproved
+                    ? 'You approved. A second admin must approve too.'
+                    : blocked
+                    ? (a.live
+                          ? 'Approve turns on once every check is marked '
+                                'passed.'
+                          : 'Approve is off until every check passes. Ask '
+                                'for a new document instead.')
                     : 'Two people must approve doctors in their first month. '
                           'The second check is done by the medical director.',
                 style: jakarta(12, FontWeight.w500, color: NavidColors.muted),
@@ -600,6 +759,72 @@ class _CheckRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Live: the admin marks one check as passed or failed.
+class _MarkRow extends StatelessWidget {
+  const _MarkRow({
+    required this.label,
+    required this.value,
+    required this.onPick,
+  });
+
+  final String label;
+  final bool? value;
+  final ValueChanged<bool>? onPick;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 4),
+    child: Row(
+      children: [
+        Icon(
+          switch (value) {
+            true => Symbols.check_circle_rounded,
+            false => Symbols.error_rounded,
+            null => Symbols.radio_button_unchecked_rounded,
+          },
+          size: 20,
+          color: switch (value) {
+            true => NavidColors.green,
+            false => NavidColors.danger,
+            null => NavidColors.faint,
+          },
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(
+            label,
+            style: jakarta(13, FontWeight.w500, color: NavidColors.ink),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SegmentedButton<bool>(
+          showSelectedIcon: false,
+          emptySelectionAllowed: true,
+          segments: [
+            ButtonSegment(
+              value: true,
+              label: const Text('Pass'),
+              tooltip: '$label: passed',
+            ),
+            ButtonSegment(
+              value: false,
+              label: const Text('Fail'),
+              tooltip: '$label: failed',
+            ),
+          ],
+          selected: {?value},
+          onSelectionChanged: onPick == null
+              ? null
+              : (v) {
+                  if (v.isNotEmpty) onPick!(v.first);
+                },
+          style: const ButtonStyle(visualDensity: VisualDensity.compact),
+        ),
+      ],
+    ),
+  );
 }
 
 class _ReasonDialog extends StatefulWidget {

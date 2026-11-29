@@ -1,0 +1,13 @@
+# For builds that use the repo root as context (the admin website).
+.git
+.claude
+app
+backend
+handoff
+**/build
+**/.dart_tool
+**/*.png
+!doctor/web/**
+!doctor/assets/**
+**/android
+**/ios

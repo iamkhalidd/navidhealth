@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:navid_ui/navid_ui.dart';
 
 import '../../app/state.dart';
-import '../../data/admin_data.dart';
 
 /// Admin pages that are built. The rest show a demo note.
 enum AdminPage { overview, approvals, support, partners, audit }
@@ -70,7 +69,16 @@ class AdminSidebar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final open = state.openApplications;
+    final live = state.latestOverview;
+    final open = state.isDemo || state.applicantsLoaded
+        ? state.openApplications
+        : live?.queue('applicants') ?? 0;
+    final tickets = state.isDemo
+        ? state.openTickets
+        : live?.queue('tickets') ?? 0;
+    final partners = state.isDemo
+        ? state.partnerIssues
+        : live?.queue('partners') ?? 0;
     Widget item(
       IconData icon,
       String label, {
@@ -196,7 +204,7 @@ class AdminSidebar extends StatelessWidget {
               'Support & refunds',
               page: AdminPage.support,
               route: '/admin/support',
-              count: '${state.openTickets}',
+              count: '$tickets',
             ),
             const SizedBox(height: 4),
             item(
@@ -204,7 +212,7 @@ class AdminSidebar extends StatelessWidget {
               'Pharmacies & labs',
               page: AdminPage.partners,
               route: '/admin/partners',
-              count: state.partnerIssues == 0 ? null : '${state.partnerIssues}',
+              count: partners == 0 ? null : '$partners',
             ),
             const SizedBox(height: 4),
             item(
@@ -228,42 +236,58 @@ class AdminCard extends StatelessWidget {
   final bool dark;
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(14),
-    decoration: BoxDecoration(
-      color: dark ? const Color(0xFF2A4638) : NavidColors.mint,
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          adminName,
-          style: jakarta(
-            14,
-            FontWeight.w600,
-            color: dark ? Colors.white : NavidColors.forest,
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: dark ? const Color(0xFF2A4638) : NavidColors.mint,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            state.adminDisplayName,
+            style: jakarta(
+              14,
+              FontWeight.w600,
+              color: dark ? Colors.white : NavidColors.forest,
+            ),
           ),
-        ),
-        Text(
-          '$adminRole · 2FA on',
-          style: jakarta(
-            12,
-            FontWeight.w600,
-            color: dark ? NavidColors.lime : NavidColors.greenDark,
+          Text(
+            '${state.adminRoleLabel} · 2FA on',
+            style: jakarta(
+              12,
+              FontWeight.w600,
+              color: dark ? NavidColors.lime : NavidColors.greenDark,
+            ),
           ),
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Admins never see consult notes. Every action here is logged.',
-          style: jakarta(
-            11,
-            FontWeight.w500,
-            color: dark ? const Color(0xFFA9BFAE) : NavidColors.muted,
-            height: 1.45,
+          const SizedBox(height: 4),
+          Text(
+            'Admins never see consult notes. Every action here is logged.',
+            style: jakarta(
+              11,
+              FontWeight.w500,
+              color: dark ? const Color(0xFFA9BFAE) : NavidColors.muted,
+              height: 1.45,
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+          if (!state.isDemo) ...[
+            const SizedBox(height: 6),
+            TextButton.icon(
+              onPressed: state.signOut,
+              style: TextButton.styleFrom(
+                foregroundColor: dark ? NavidColors.lime : NavidColors.forest,
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, 36),
+              ),
+              icon: const Icon(Symbols.logout_rounded, size: 18),
+              label: const Text('Sign out'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
 }

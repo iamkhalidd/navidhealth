@@ -4,6 +4,7 @@
 # deploy if missing. Domains are added in Dokploy's Domains tab:
 #   api    -> port 8080  (e.g. api.navid.ng)
 #   livekit -> port 7880 (e.g. video.navid.ng; NAVID_LIVEKIT_URL=wss://that)
+#   admin  -> port 80    (e.g. admin.navid.ng; also list it in NAVID_CORS_ORIGINS)
 #
 # Also open on the server (Oracle security list AND host iptables):
 #   7881/tcp and 7882/udp for video media.
@@ -24,7 +25,7 @@ services:
       NAVID_LOG_LEVEL: ${NAVID_LOG_LEVEL:-info}
       DATABASE_URL: postgres://navid:${POSTGRES_PASSWORD:?}@navid-db:5432/navid?sslmode=disable
       NAVID_DB_MAX_CONNS: ${NAVID_DB_MAX_CONNS:-20}
-      NAVID_CORS_ORIGINS: ${NAVID_CORS_ORIGINS:-}
+      NAVID_CORS_ORIGINS: ${NAVID_CORS_ORIGINS:-https://admin.navid.kleelab.com}
       # Traefik reaches the API over dokploy-network (10.0.1.0/24 on this server).
       NAVID_TRUSTED_PROXIES: ${NAVID_TRUSTED_PROXIES:-10.0.1.0/24}
       NAVID_JWT_SECRET: ${NAVID_JWT_SECRET:?}
@@ -101,6 +102,17 @@ services:
       - "7881:7881/tcp"
       - "7882:7882/udp"
     expose: ["7880"]
+    networks: [dokploy-network]
+
+  # Admin website (Flutter web + nginx). Talks to the API from the browser.
+  admin:
+    build:
+      context: ..
+      dockerfile: doctor/Dockerfile.admin
+      args:
+        NAVID_API: ${NAVID_ADMIN_API:-https://api.navid.kleelab.com}
+    restart: unless-stopped
+    expose: ["80"]
     networks: [dokploy-network]
 
 volumes:
