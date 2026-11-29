@@ -204,3 +204,314 @@ class AdminReviewResult {
   final int approvalsNeeded;
   final String message;
 }
+
+// ---------- support and refunds ----------
+
+DateTime _at(Object? v) => DateTime.parse(v as String).toLocal();
+DateTime? _atOrNull(Object? v) => v == null ? null : _at(v);
+
+/// A row in the support queue.
+class AdminTicket {
+  const AdminTicket({
+    required this.id,
+    required this.number,
+    required this.kind,
+    required this.status,
+    required this.subject,
+    required this.who,
+    required this.contact,
+    required this.clinical,
+    this.assignedTo,
+    required this.createdAt,
+    required this.updatedAt,
+    this.lastMessageAt,
+  });
+  factory AdminTicket.fromJson(Map<String, dynamic> j) => AdminTicket(
+    id: j['id'] as String,
+    number: j['number'] as int? ?? 0,
+    kind: j['kind'] as String? ?? 'tech',
+    status: j['status'] as String? ?? 'open',
+    subject: j['subject'] as String? ?? '',
+    who: j['who'] as String? ?? '',
+    contact: j['contact'] as String? ?? '',
+    clinical: j['clinical'] == true,
+    assignedTo: j['assigned_to'] as String?,
+    createdAt: _at(j['created_at']),
+    updatedAt: _at(j['updated_at']),
+    lastMessageAt: _atOrNull(j['last_message_at']),
+  );
+
+  final String id;
+  final int number;
+
+  /// refund, complaint, clinical_complaint or tech.
+  final String kind;
+
+  /// open, waiting, escalated or resolved.
+  final String status;
+  final String subject;
+  final String who;
+
+  /// Masked, for example "Patient · +234 803 ••• 4471".
+  final String contact;
+  final bool clinical;
+  final String? assignedTo;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime? lastMessageAt;
+}
+
+class AdminTicketMessage {
+  const AdminTicketMessage({
+    required this.id,
+    required this.from,
+    required this.fromStaff,
+    required this.body,
+    required this.internal,
+    required this.at,
+  });
+  factory AdminTicketMessage.fromJson(Map<String, dynamic> j) =>
+      AdminTicketMessage(
+        id: j['id'] as int? ?? 0,
+        from: j['from'] as String? ?? '',
+        fromStaff: j['from_staff'] == true,
+        body: j['body'] as String? ?? '',
+        internal: j['internal'] == true,
+        at: _at(j['at']),
+      );
+
+  final int id;
+  final String from;
+  final bool fromStaff;
+  final String body;
+
+  /// A note between admins, never shown to the person.
+  final bool internal;
+  final DateTime at;
+}
+
+/// GET /v1/admin/support/{id}
+class AdminTicketDetail {
+  const AdminTicketDetail({
+    required this.ticket,
+    required this.facts,
+    this.paymentId,
+    this.priceKobo,
+    required this.refunds,
+    required this.messages,
+    required this.secondAdminOverKobo,
+  });
+  factory AdminTicketDetail.fromJson(Map<String, dynamic> j) =>
+      AdminTicketDetail(
+        ticket: AdminTicket.fromJson(j),
+        facts: [
+          for (final f in (j['facts'] as List? ?? const []))
+            (
+              label: (f as Map<String, dynamic>)['label'] as String? ?? '',
+              value: f['value'] as String? ?? '',
+            ),
+        ],
+        paymentId: j['payment_id'] as String?,
+        priceKobo: j['price_kobo'] as int?,
+        refunds: [
+          for (final r in (j['refunds'] as List? ?? const []))
+            AdminRefund.fromJson(r as Map<String, dynamic>),
+        ],
+        messages: [
+          for (final m in (j['messages'] as List? ?? const []))
+            AdminTicketMessage.fromJson(m as Map<String, dynamic>),
+        ],
+        secondAdminOverKobo: j['second_admin_over_kobo'] as int? ?? 2000000,
+      );
+
+  final AdminTicket ticket;
+  final List<({String label, String value})> facts;
+  final String? paymentId;
+
+  /// What the payment was, for the refund choices.
+  final int? priceKobo;
+  final List<AdminRefund> refunds;
+  final List<AdminTicketMessage> messages;
+  final int secondAdminOverKobo;
+}
+
+class AdminRefund {
+  const AdminRefund({
+    required this.id,
+    required this.paymentId,
+    this.ticketId,
+    required this.amountKobo,
+    required this.amount,
+    required this.reason,
+    required this.status,
+    required this.requestedBy,
+    this.approvedBy,
+    this.secondApprover,
+    this.rejectReason,
+    required this.needsSecondAdmin,
+    required this.who,
+    required this.createdAt,
+  });
+  factory AdminRefund.fromJson(Map<String, dynamic> j) => AdminRefund(
+    id: j['id'] as String,
+    paymentId: j['payment_id'] as String? ?? '',
+    ticketId: j['ticket_id'] as String?,
+    amountKobo: j['amount_kobo'] as int? ?? 0,
+    amount: j['amount'] as String? ?? '',
+    reason: j['reason'] as String? ?? '',
+    status: j['status'] as String? ?? 'requested',
+    requestedBy: j['requested_by'] as String? ?? '',
+    approvedBy: j['approved_by'] as String?,
+    secondApprover: j['second_approver'] as String?,
+    rejectReason: j['reject_reason'] as String?,
+    needsSecondAdmin: j['needs_second_admin'] == true,
+    who: j['who'] as String? ?? '',
+    createdAt: _at(j['created_at']),
+  );
+
+  final String id;
+  final String paymentId;
+  final String? ticketId;
+  final int amountKobo;
+
+  /// Ready to show: "₦25,000".
+  final String amount;
+  final String reason;
+
+  /// requested, awaiting_second_approval, approved, paid or rejected.
+  final String status;
+  final String requestedBy;
+  final String? approvedBy;
+  final String? secondApprover;
+  final String? rejectReason;
+  final bool needsSecondAdmin;
+  final String who;
+  final DateTime createdAt;
+
+  bool get waiting =>
+      status == 'requested' || status == 'awaiting_second_approval';
+}
+
+// ---------- partners ----------
+
+/// A partner pharmacy or lab.
+class AdminPartner {
+  const AdminPartner({
+    required this.id,
+    required this.type,
+    required this.name,
+    required this.area,
+    this.address,
+    this.phone,
+    required this.status,
+    required this.received,
+    required this.missing,
+    this.pausedReason,
+    required this.staff,
+    required this.createdAt,
+  });
+  factory AdminPartner.fromJson(Map<String, dynamic> j) => AdminPartner(
+    id: j['id'] as String,
+    type: j['type'] as String? ?? 'pharmacy',
+    name: j['name'] as String? ?? '',
+    area: j['area'] as String? ?? '',
+    address: j['address'] as String?,
+    phone: j['phone'] as String?,
+    status: j['status'] as String? ?? 'pending',
+    received: [for (final r in (j['received'] as List? ?? const [])) '$r'],
+    missing: [for (final r in (j['missing'] as List? ?? const [])) '$r'],
+    pausedReason: j['paused_reason'] as String?,
+    staff: j['staff'] as int? ?? 0,
+    createdAt: _at(j['created_at']),
+  );
+
+  final String id;
+
+  /// pharmacy or lab.
+  final String type;
+  final String name;
+  final String area;
+  final String? address;
+  final String? phone;
+
+  /// pending, active or paused.
+  final String status;
+
+  /// Requirement keys handed in: licence, superintendent, payout, test_scan.
+  final List<String> received;
+  final List<String> missing;
+  final String? pausedReason;
+  final int staff;
+  final DateTime createdAt;
+}
+
+// ---------- audit log ----------
+
+class AdminAuditEntry {
+  const AdminAuditEntry({
+    required this.id,
+    required this.at,
+    required this.actorId,
+    required this.actor,
+    required this.actorRole,
+    required this.area,
+    required this.action,
+    required this.recordType,
+    this.recordId,
+    this.navidId,
+    this.reason,
+    this.ip,
+  });
+  factory AdminAuditEntry.fromJson(Map<String, dynamic> j) => AdminAuditEntry(
+    id: j['id'] as int? ?? 0,
+    at: _at(j['at']),
+    actorId: j['actor_id'] as String? ?? '',
+    actor: j['actor'] as String? ?? '',
+    actorRole: j['actor_role'] as String? ?? '',
+    area: j['area'] as String? ?? '',
+    action: j['action'] as String? ?? '',
+    recordType: j['record_type'] as String? ?? '',
+    recordId: j['record_id'] as String?,
+    navidId: j['navid_id'] as String?,
+    reason: j['reason'] as String?,
+    ip: j['ip'] as String?,
+  );
+
+  final int id;
+  final DateTime at;
+  final String actorId;
+  final String actor;
+  final String actorRole;
+
+  /// chart, application, support, partner, audit_log or payment.
+  final String area;
+
+  /// view, change, emergency, export or decision.
+  final String action;
+  final String recordType;
+  final String? recordId;
+
+  /// The patient, when there is one.
+  final String? navidId;
+  final String? reason;
+  final String? ip;
+}
+
+class AdminAuditPage {
+  const AdminAuditPage({required this.entries, this.next});
+  factory AdminAuditPage.fromJson(Map<String, dynamic> j) {
+    final next = j['next'] as String?;
+    return AdminAuditPage(
+      entries: [
+        for (final e in (j['entries'] as List? ?? const []))
+          AdminAuditEntry.fromJson(e as Map<String, dynamic>),
+      ],
+      next: (next == null || next.isEmpty) ? null : next,
+    );
+  }
+
+  final List<AdminAuditEntry> entries;
+
+  /// Pass as `before` for the next page; null on the last one.
+  final String? next;
+}

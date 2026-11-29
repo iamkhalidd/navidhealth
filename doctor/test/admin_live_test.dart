@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -16,6 +17,58 @@ http.Response _json(Object body, [int status = 200]) => http.Response(
 
 String _inUtc(Duration d) => DateTime.now().toUtc().add(d).toIso8601String();
 
+const _all = ['licence', 'superintendent', 'payout', 'test_scan'];
+
+final _ticket = {
+  'id': 't1',
+  'number': 4400,
+  'kind': 'refund',
+  'status': 'open',
+  'subject': 'Call dropped after 3 minutes',
+  'who': 'Amara Okafor',
+  'contact': 'Patient · +234 803 ••• 4471',
+  'clinical': false,
+  'assigned_to': null,
+  'created_at': _inUtc(const Duration(minutes: -35)),
+  'updated_at': _inUtc(const Duration(minutes: -35)),
+  'last_message_at': _inUtc(const Duration(minutes: -35)),
+};
+
+Map<String, dynamic> _refund(String id, String status) => {
+  'id': id,
+  'payment_id': 'pay9',
+  'ticket_id': 't9',
+  'amount_kobo': 2500000,
+  'amount': '₦25,000',
+  'reason': 'Specialist never joined',
+  'status': status,
+  'requested_by': 'Bisi Adeyemi',
+  'needs_second_admin': true,
+  'who': 'Chidi Nnamdi',
+  'created_at': _inUtc(const Duration(hours: -2)),
+  'updated_at': _inUtc(const Duration(hours: -2)),
+};
+
+Map<String, dynamic> _partner(
+  String id,
+  String status,
+  List<String> received,
+) => {
+  'id': id,
+  'type': 'pharmacy',
+  'name': id == 'p1' ? 'MedPlus · Wuse II' : 'HealthPlus · Lekki',
+  'area': id == 'p1' ? 'Abuja' : 'Lagos',
+  'status': status,
+  'received': received,
+  'missing': [
+    for (final k in _all)
+      if (!received.contains(k)) k,
+  ],
+  'paused_reason': status == 'paused' ? 'Stock problems' : null,
+  'staff': 2,
+  'created_at': _inUtc(const Duration(days: -3)),
+};
+
 /// A small stand-in for the admin side of the Navid API.
 class AdminServer {
   AdminServer({this.role = 'admin', this.totpOn = false});
@@ -23,13 +76,28 @@ class AdminServer {
   bool totpOn;
   final calls = <String>[];
   Map<String, dynamic>? review;
+  final bodies = <String, Map<String, dynamic>>{};
+  final queries = <String, Map<String, String>>{};
+  List<String> received = ['licence'];
+  Map<String, String>? csvQuery;
 
   late final client = MockClient((r) async {
     final route = '${r.method} ${r.url.path}';
     calls.add(route);
+    queries[route] = r.url.queryParameters;
     final body = r.body.isEmpty
         ? const <String, dynamic>{}
         : jsonDecode(r.body) as Map<String, dynamic>;
+    if (r.body.isNotEmpty) bodies[route] = body;
+    if (route == 'GET /v1/admin/audit' &&
+        r.url.queryParameters['format'] == 'csv') {
+      csvQuery = r.url.queryParameters;
+      return http.Response(
+        'id,at,actor\n1,2026-11-29,Ops Lead\n2,2026-11-29,Ops Lead\n',
+        200,
+        headers: {'content-type': 'text/csv; charset=utf-8'},
+      );
+    }
     switch (route) {
       case 'POST /v1/auth/login':
         return _json({
@@ -121,6 +189,81 @@ class AdminServer {
           'approvals': 1,
           'approvals_needed': 2,
           'message': 'Approved. A second admin must approve too.',
+        });
+      case 'GET /v1/admin/support':
+        return _json({
+          'tickets': [_ticket],
+        });
+      case 'GET /v1/admin/support/t1':
+        return _json({
+          ..._ticket,
+          'facts': [
+            {'label': 'Paid', 'value': '₦8,000 · card'},
+          ],
+          'payment_id': 'pay1',
+          'price_kobo': 800000,
+          'refunds': const [],
+          'messages': [
+            {
+              'id': 1,
+              'from': 'Amara Okafor',
+              'from_staff': false,
+              'body': 'The call cut off.',
+              'internal': false,
+              'at': _inUtc(const Duration(minutes: -35)),
+            },
+          ],
+          'second_admin_over_kobo': 2000000,
+        });
+      case 'POST /v1/admin/support/t1/reply':
+        return _json({
+          'id': 2,
+          'from': 'Ops Lead',
+          'from_staff': true,
+          'body': body['body'],
+          'internal': body['internal'],
+          'at': _inUtc(Duration.zero),
+        }, 201);
+      case 'GET /v1/admin/refunds':
+        return _json({
+          'refunds': [_refund('rf1', 'awaiting_second_approval')],
+          'second_admin_over_kobo': 2000000,
+        });
+      case 'POST /v1/admin/refunds':
+        return _json(_refund('rf2', 'approved'), 201);
+      case 'POST /v1/admin/refunds/rf1/approve':
+        return _json(_refund('rf1', 'approved'));
+      case 'GET /v1/admin/partners':
+        return _json({
+          'partners': [
+            _partner('p1', 'pending', received),
+            _partner('p2', 'active', _all),
+          ],
+          'requirements': _all,
+        });
+      case 'PATCH /v1/admin/partners/p1':
+        received = [for (final k in body['received'] as List) '$k'];
+        return _json(_partner('p1', 'pending', received));
+      case 'PATCH /v1/admin/partners/p2':
+        return _json(_partner('p2', body['status'] as String, _all));
+      case 'GET /v1/admin/audit':
+        final older = r.url.queryParameters['before'] != null;
+        return _json({
+          'entries': [
+            {
+              'id': older ? 1 : 2,
+              'at': _inUtc(const Duration(hours: -1)),
+              'actor_id': 'u2',
+              'actor': older ? 'Dr. Ifeoma Nwosu' : 'Bisi Adeyemi',
+              'actor_role': older ? 'doctor' : 'admin',
+              'area': older ? 'chart' : 'support',
+              'action': older ? 'emergency' : 'view',
+              'record_type': older ? 'chart' : 'support_ticket',
+              'navid_id': older ? 'NAV-4471' : null,
+              'reason': older ? 'Chest pain on the urgent line' : null,
+            },
+          ],
+          'next': older ? '' : 'cursor1',
         });
     }
     return _json({
@@ -246,5 +389,145 @@ void main() {
       find.text('Approved. A second admin must approve too.'),
       findsOneWidget,
     );
+  });
+
+  Future<DoctorState> signedIn(AdminServer server) async {
+    final state = DoctorState(api: apiFor(server), adminApp: true);
+    final c = await state.startLogin('ops@navid.test', 'pw');
+    await state.finishLogin(c.id, '123456');
+    return state;
+  }
+
+  testWidgets('live admin: support ticket, refund, reply and approvals', (
+    tester,
+  ) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true);
+    final state = await signedIn(server);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/support'),
+    );
+    await step(tester, 8);
+    expect(find.text('Call dropped after 3 minutes'), findsWidgets);
+    expect(find.text('The call cut off.'), findsOneWidget);
+    expect(find.text('Full · ₦8,000'), findsOneWidget);
+    expect(find.text('Refunds waiting for a decision'), findsOneWidget);
+
+    // A reply that asks for card details never leaves the screen.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Reply to Amara'),
+      'Please send your card number',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Send reply'));
+    await tester.pump();
+    expect(server.calls, isNot(contains('POST /v1/admin/support/t1/reply')));
+    expect(find.textContaining('Never ask for card'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Reply to Amara'),
+      'Sorry about that. We are refunding you.',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Send reply'));
+    await step(tester, 8);
+    expect(server.bodies['POST /v1/admin/support/t1/reply'], {
+      'body': 'Sorry about that. We are refunding you.',
+      'internal': false,
+    });
+
+    await tester.tap(find.text('Half · ₦4,000'));
+    await tester.pump();
+    await tester.tap(find.text('Send refund'));
+    await step(tester, 8);
+    expect(server.bodies['POST /v1/admin/refunds']?['amount_kobo'], 400000);
+    expect(server.bodies['POST /v1/admin/refunds']?['payment_id'], 'pay1');
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Approve'));
+    await step(tester, 8);
+    expect(server.calls, contains('POST /v1/admin/refunds/rf1/approve'));
+  });
+
+  testWidgets('live admin: partner requirements, make live, pause', (
+    tester,
+  ) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true);
+    final state = await signedIn(server);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/partners'),
+    );
+    await step(tester, 8);
+    expect(find.text('MedPlus · Wuse II'), findsOneWidget);
+    expect(find.text('Make live (3 still missing)'), findsOneWidget);
+    expect(server.queries['GET /v1/admin/partners'], {'type': 'pharmacy'});
+
+    await tester.tap(find.text('Named superintendent'));
+    await step(tester);
+    expect(server.bodies['PATCH /v1/admin/partners/p1'], {
+      'received': ['licence', 'superintendent'],
+      'reason': '',
+    });
+    expect(find.text('Make live (2 still missing)'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Pause'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Stock problems');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Pause'));
+    await step(tester, 8);
+    expect(server.bodies['PATCH /v1/admin/partners/p2'], {
+      'status': 'paused',
+      'reason': 'Stock problems',
+    });
+  });
+
+  testWidgets('live admin: audit log pages, filters and CSV export', (
+    tester,
+  ) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true);
+    final state = await signedIn(server);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/audit'),
+    );
+    await step(tester, 8);
+    expect(find.text('Bisi Adeyemi · Admin'), findsOneWidget);
+
+    await tester.tap(find.text('Show older'));
+    await step(tester);
+    expect(server.queries['GET /v1/admin/audit']?['before'], 'cursor1');
+    expect(find.text('Dr. Ifeoma Nwosu · Doctor'), findsOneWidget);
+    expect(
+      find.text('Reason: “Chest pain on the urgent line”'),
+      findsOneWidget,
+    );
+    expect(find.text('Show older'), findsNothing);
+
+    await tester.tap(find.text('Emergency'));
+    await step(tester);
+    expect(server.queries['GET /v1/admin/audit']?['action'], 'emergency');
+
+    await tester.tap(find.text('Export CSV'));
+    await step(tester);
+    expect(server.csvQuery, {'format': 'csv', 'action': 'emergency'});
+    expect(copied, startsWith('id,at,actor'));
+    expect(find.textContaining('Copied 2 entries as CSV'), findsOneWidget);
   });
 }

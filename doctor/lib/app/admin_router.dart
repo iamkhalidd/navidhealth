@@ -4,9 +4,11 @@ import '../features/admin/admin_login_screen.dart';
 import '../features/admin/admin_overview_screen.dart';
 import '../features/admin/audit_log_screen.dart';
 import '../features/admin/doctor_approvals_screen.dart';
+import '../features/admin/live/audit_live_screen.dart';
+import '../features/admin/live/partners_live_screen.dart';
+import '../features/admin/live/support_live_screen.dart';
 import '../features/admin/partners_screen.dart';
 import '../features/admin/support_screen.dart';
-import '../features/placeholder/coming_next_screen.dart';
 import 'state.dart';
 
 /// Routes for the admin website. Live, every page but sign-in needs an
@@ -38,28 +40,21 @@ GoRouter buildAdminRouter(
         path: '/admin/doctors',
         builder: (_, _) => const DoctorApprovalsScreen(),
       ),
-      // Live, these three aren't connected to the API yet (chunk 2).
       GoRoute(
         path: '/admin/audit',
         builder: (_, _) =>
-            state.isDemo ? const AuditLogScreen() : _soon('Audit log'),
+            state.isDemo ? const AuditLogScreen() : const AuditLiveScreen(),
       ),
       GoRoute(
         path: '/admin/support',
         builder: (_, _) =>
-            state.isDemo ? const SupportScreen() : _soon('Support & refunds'),
+            state.isDemo ? const SupportScreen() : const SupportLiveScreen(),
       ),
       GoRoute(
         path: '/admin/partners',
         builder: (_, _) =>
-            state.isDemo ? const PartnersScreen() : _soon('Pharmacies & labs'),
+            state.isDemo ? const PartnersScreen() : const PartnersLiveScreen(),
       ),
     ],
   );
 }
-
-ComingNextScreen _soon(String title) => ComingNextScreen(
-  title: title,
-  note: 'Not connected to live data yet. Coming in the next update.',
-  backTo: '/admin',
-);

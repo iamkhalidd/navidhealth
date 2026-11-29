@@ -201,6 +201,184 @@ class NavidApi {
     ),
   );
 
+  /// filter: all, refunds, complaints or tech. status: open, waiting,
+  /// escalated or resolved; left out, resolved ones are hidden.
+  Future<List<AdminTicket>> adminTickets({
+    String filter = 'all',
+    String? status,
+  }) async {
+    final j = await _call(
+      'GET',
+      '/v1/admin/support',
+      query: {'filter': filter, 'status': ?status},
+    );
+    return [
+      for (final t in (j['tickets'] as List? ?? const []))
+        AdminTicket.fromJson(t as Map<String, dynamic>),
+    ];
+  }
+
+  /// Opening a ticket is logged.
+  Future<AdminTicketDetail> adminTicket(String id) async =>
+      AdminTicketDetail.fromJson(
+        await _call('GET', '/v1/admin/support/${Uri.encodeComponent(id)}'),
+      );
+
+  /// A reply to the person sets the ticket to waiting and tells them.
+  /// [internal] notes stay between admins.
+  Future<AdminTicketMessage> replyTicket(
+    String id,
+    String body, {
+    bool internal = false,
+  }) async => AdminTicketMessage.fromJson(
+    await _call(
+      'POST',
+      '/v1/admin/support/${Uri.encodeComponent(id)}/reply',
+      body: {'body': body, 'internal': internal},
+    ),
+  );
+
+  Future<AdminTicket> updateTicket(
+    String id, {
+    String? status,
+    String? kind,
+    bool assignToMe = false,
+    bool unassign = false,
+  }) async => AdminTicket.fromJson(
+    await _call(
+      'PATCH',
+      '/v1/admin/support/${Uri.encodeComponent(id)}',
+      body: {
+        'status': ?status,
+        'kind': ?kind,
+        'assign_to_me': assignToMe,
+        'unassign': unassign,
+      },
+    ),
+  );
+
+  /// Refunds still waiting on a decision, unless [status] says otherwise.
+  Future<List<AdminRefund>> adminRefunds({String? status}) async {
+    final j = await _call(
+      'GET',
+      '/v1/admin/refunds',
+      query: {'status': ?status},
+    );
+    return [
+      for (final r in (j['refunds'] as List? ?? const []))
+        AdminRefund.fromJson(r as Map<String, dynamic>),
+    ];
+  }
+
+  /// Up to ₦20,000 it's approved at once; above that a second admin must
+  /// approve it.
+  Future<AdminRefund> requestRefund({
+    required String paymentId,
+    required String ticketId,
+    required int amountKobo,
+    required String reason,
+  }) async => AdminRefund.fromJson(
+    await _call(
+      'POST',
+      '/v1/admin/refunds',
+      body: {
+        'payment_id': paymentId,
+        'ticket_id': ticketId,
+        'amount_kobo': amountKobo,
+        'reason': reason,
+      },
+    ),
+  );
+
+  Future<AdminRefund> approveRefund(String id) async => AdminRefund.fromJson(
+    await _call('POST', '/v1/admin/refunds/${Uri.encodeComponent(id)}/approve'),
+  );
+
+  Future<AdminRefund> rejectRefund(String id, String reason) async =>
+      AdminRefund.fromJson(
+        await _call(
+          'POST',
+          '/v1/admin/refunds/${Uri.encodeComponent(id)}/reject',
+          body: {'reason': reason},
+        ),
+      );
+
+  /// type: pharmacy or lab.
+  Future<List<AdminPartner>> adminPartners({String? type}) async {
+    final j = await _call(
+      'GET',
+      '/v1/admin/partners',
+      query: {'type': ?type},
+    );
+    return [
+      for (final p in (j['partners'] as List? ?? const []))
+        AdminPartner.fromJson(p as Map<String, dynamic>),
+    ];
+  }
+
+  Future<AdminPartner> addPartner({
+    required String type,
+    required String name,
+    required String area,
+    String address = '',
+    String phone = '',
+  }) async => AdminPartner.fromJson(
+    await _call(
+      'POST',
+      '/v1/admin/partners',
+      body: {
+        'type': type,
+        'name': name,
+        'area': area,
+        'address': address,
+        'phone': phone,
+      },
+    ),
+  );
+
+  /// [status]: active (needs every requirement in) or paused (needs a
+  /// [reason]).
+  Future<AdminPartner> updatePartner(
+    String id, {
+    List<String>? received,
+    String? status,
+    String reason = '',
+  }) async => AdminPartner.fromJson(
+    await _call(
+      'PATCH',
+      '/v1/admin/partners/${Uri.encodeComponent(id)}',
+      body: {'received': ?received, 'status': ?status, 'reason': reason},
+    ),
+  );
+
+  /// One page of the access log, newest first. Viewing it is logged.
+  /// area: chart, application, support, partner, audit_log or payment.
+  /// action: view, change, emergency, export or decision.
+  Future<AdminAuditPage> adminAudit({
+    String? before,
+    String? area,
+    String? action,
+  }) async => AdminAuditPage.fromJson(
+    await _call(
+      'GET',
+      '/v1/admin/audit',
+      query: {'before': ?before, 'area': ?area, 'action': ?action},
+    ),
+  );
+
+  /// The whole filtered log as CSV text. The export is logged.
+  Future<String> adminAuditCsv({String? area, String? action}) async {
+    final query = {'format': 'csv', 'area': ?area, 'action': ?action};
+    if (_tokens == null) throw _signedOut;
+    var res = await _send('GET', '/v1/admin/audit', null, query, true);
+    if (res.statusCode == 401) {
+      if (await _refresh() == null) throw _signedOut;
+      res = await _send('GET', '/v1/admin/audit', null, query, true);
+    }
+    if (res.statusCode >= 400) _decode(res);
+    return utf8.decode(res.bodyBytes);
+  }
+
   // ---------- doctors ----------
 
   Future<DoctorPage> doctors({
