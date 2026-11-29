@@ -262,6 +262,9 @@ func (s *Service) Book(ctx context.Context, userID string, in BookInput) (*Consu
 	var id string
 	created := false
 	err = s.tx(ctx, func(tx pgx.Tx) error {
+		if err := checkBookingsOpen(ctx, tx); err != nil {
+			return err
+		}
 		patientID, err := s.pickPatient(ctx, tx, userID, in.PatientID)
 		if err != nil {
 			return err

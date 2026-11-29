@@ -90,6 +90,8 @@ const _perms = {
     'patients',
     'consults',
     'payments',
+    'settings',
+    'announcements',
   ],
   'medical': [
     'overview',
@@ -99,6 +101,7 @@ const _perms = {
     'partners',
     'support',
     'audit',
+    'announcements',
   ],
   'support': [
     'overview',
@@ -108,6 +111,7 @@ const _perms = {
     'support',
     'refunds',
     'refunds.request',
+    'announcements',
   ],
   'finance': [
     'overview',
@@ -210,6 +214,19 @@ class AdminServer {
   };
 
   String consultStatus = 'booked';
+  bool paused = false;
+  String pauseMessage = '';
+
+  Map<String, dynamic> _settings() => {
+    'bookings_paused': paused,
+    'pause_message': pauseMessage,
+    'fee_min_kobo': 500000,
+    'fee_max_kobo': 5000000,
+    'fee_min': '₦5,000',
+    'fee_max': '₦50,000',
+    'updated_by': 'Ops Lead',
+    'updated_at': _inUtc(const Duration(hours: -2)),
+  };
 
   Map<String, dynamic> _consult() => {
     'id': 'cs1',
@@ -594,6 +611,40 @@ class AdminServer {
       case 'POST /v1/admin/consults/cs1/cancel':
         consultStatus = 'cancelled';
         return _json(_consultDetail());
+      case 'GET /v1/admin/settings':
+        return _json(_settings());
+      case 'PATCH /v1/admin/settings':
+        if (body['bookings_paused'] is bool) {
+          paused = body['bookings_paused'] as bool;
+        }
+        pauseMessage = body['pause_message'] as String? ?? pauseMessage;
+        return _json(_settings());
+      case 'GET /v1/admin/announcements':
+        return _json({
+          'patients': 1200,
+          'doctors': 40,
+          'announcements': [
+            {
+              'id': 'an1',
+              'audience': 'doctors',
+              'title': 'New clinic hours',
+              'body': 'Video visits now run until 10pm.',
+              'sent_by': 'Ops Lead',
+              'reached': 40,
+              'created_at': _inUtc(const Duration(days: -1)),
+            },
+          ],
+        });
+      case 'POST /v1/admin/announcements':
+        return _json({
+          'id': 'an2',
+          'audience': body['audience'],
+          'title': body['title'],
+          'body': body['body'],
+          'sent_by': 'Ops Lead',
+          'reached': 1240,
+          'created_at': _inUtc(Duration.zero),
+        });
       case 'GET /v1/admin/payments':
         if (r.url.queryParameters['format'] == 'csv') {
           return http.Response(
@@ -1195,6 +1246,63 @@ void main() {
     await step(tester);
     expect(copied, contains('NVT-0001'));
     expect(find.textContaining('Copied 1 payment as CSV'), findsOneWidget);
+  });
+
+  testWidgets('live admin: pause bookings in settings', (tester) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true);
+    final state = await signedIn(server);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/settings'),
+    );
+    await step(tester, 8);
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.textContaining('₦5,000 to ₦50,000'), findsOneWidget);
+    expect(find.textContaining('Last changed by Ops Lead'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField).first, 'Back at 6pm.');
+    await tester.tap(find.widgetWithText(FilledButton, 'Pause bookings'));
+    await step(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Pause bookings').last);
+    await step(tester);
+    expect(server.bodies['PATCH /v1/admin/settings'], {
+      'bookings_paused': true,
+      'pause_message': 'Back at 6pm.',
+    });
+    expect(find.text('Paused'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Open bookings'), findsOneWidget);
+  });
+
+  testWidgets('live admin: send an announcement', (tester) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true, adminRole: 'support');
+    final state = await signedIn(server);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/announcements'),
+    );
+    await step(tester, 8);
+    expect(find.text('Settings'), findsNothing);
+    expect(find.text('New clinic hours'), findsOneWidget);
+    expect(find.text('Reaches about 1200 people.'), findsOneWidget);
+
+    await tester.tap(find.text('Everyone'));
+    await tester.pump();
+    expect(find.text('Reaches about 1240 people.'), findsOneWidget);
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), 'Holiday hours');
+    await tester.enterText(fields.at(1), 'Support is closed on Monday.');
+    await tester.tap(find.widgetWithText(FilledButton, 'Send'));
+    await step(tester);
+    expect(find.textContaining('about 1240 people'), findsWidgets);
+    await tester.tap(find.widgetWithText(FilledButton, 'Send').last);
+    await step(tester);
+    expect(server.bodies['POST /v1/admin/announcements'], {
+      'audience': 'everyone',
+      'title': 'Holiday hours',
+      'body': 'Support is closed on Monday.',
+    });
+    expect(find.text('Holiday hours'), findsOneWidget);
+    expect(find.text('Sent to 1240 people.'), findsOneWidget);
   });
 
   testWidgets('live admin: accept an invite and choose a password', (

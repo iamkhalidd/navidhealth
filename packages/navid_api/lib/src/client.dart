@@ -433,6 +433,46 @@ class NavidApi {
     return utf8.decode(res.bodyBytes);
   }
 
+  Future<AdminSettings> adminSettings() async =>
+      AdminSettings.fromJson(await _call('GET', '/v1/admin/settings'));
+
+  /// Only the fields given change. Fees are in kobo.
+  Future<AdminSettings> updateAdminSettings({
+    bool? bookingsPaused,
+    String? pauseMessage,
+    int? feeMinKobo,
+    int? feeMaxKobo,
+  }) async => AdminSettings.fromJson(
+    await _call(
+      'PATCH',
+      '/v1/admin/settings',
+      body: {
+        'bookings_paused': ?bookingsPaused,
+        'pause_message': ?pauseMessage,
+        'fee_min_kobo': ?feeMinKobo,
+        'fee_max_kobo': ?feeMaxKobo,
+      },
+    ),
+  );
+
+  Future<AdminAnnouncementList> adminAnnouncements() async =>
+      AdminAnnouncementList.fromJson(
+        await _call('GET', '/v1/admin/announcements'),
+      );
+
+  /// audience: patients, doctors or everyone.
+  Future<AdminAnnouncement> sendAnnouncement({
+    required String audience,
+    required String title,
+    required String body,
+  }) async => AdminAnnouncement.fromJson(
+    await _call(
+      'POST',
+      '/v1/admin/announcements',
+      body: {'audience': audience, 'title': title, 'body': body},
+    ),
+  );
+
   /// period: today, week or month.
   Future<AdminOverview> adminOverview(String period) async =>
       AdminOverview.fromJson(

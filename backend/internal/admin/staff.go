@@ -32,16 +32,18 @@ const (
 	PermRefundDecide  = "refunds.decide"  // approve or reject one
 	PermAudit         = "audit"
 	PermStaff         = "staff"
-	PermPatients      = "patients" // find patients and manage their accounts
-	PermConsults      = "consults" // see bookings and cancel them
-	PermPayments      = "payments" // see payments and export them
+	PermPatients      = "patients"      // find patients and manage their accounts
+	PermConsults      = "consults"      // see bookings and cancel them
+	PermPayments      = "payments"      // see payments and export them
+	PermSettings      = "settings"      // pause bookings, fee range
+	PermAnnounce      = "announcements" // send news to patients and doctors
 )
 
 // Roles, in the order the site lists them.
 var Roles = []RoleInfo{
-	{ID: "super", Name: "Super admin", About: "Everything, including adding and removing admins."},
-	{ID: "medical", Name: "Medical director", About: "Doctors, patients, consults, partners, support and the access log."},
-	{ID: "support", Name: "Support", About: "Support tickets, patient accounts, consults, payments and starting refunds."},
+	{ID: "super", Name: "Super admin", About: "Everything, including admins and platform settings."},
+	{ID: "medical", Name: "Medical director", About: "Doctors, patients, consults, partners, support, announcements and the access log."},
+	{ID: "support", Name: "Support", About: "Support tickets, patient accounts, consults, payments, announcements and starting refunds."},
 	{ID: "finance", Name: "Finance", About: "Payments, and refunds: starting, approving and rejecting them."},
 }
 
@@ -52,9 +54,9 @@ type RoleInfo struct {
 }
 
 var rolePerms = map[string][]string{
-	"super":   {PermOverview, PermDoctors, PermPatients, PermConsults, PermPayments, PermPartners, PermSupport, PermRefunds, PermRefundRequest, PermRefundDecide, PermAudit, PermStaff},
-	"medical": {PermOverview, PermDoctors, PermPatients, PermConsults, PermPartners, PermSupport, PermAudit},
-	"support": {PermOverview, PermPatients, PermConsults, PermPayments, PermSupport, PermRefunds, PermRefundRequest},
+	"super":   {PermOverview, PermDoctors, PermPatients, PermConsults, PermPayments, PermPartners, PermSupport, PermRefunds, PermRefundRequest, PermRefundDecide, PermAudit, PermStaff, PermSettings, PermAnnounce},
+	"medical": {PermOverview, PermDoctors, PermPatients, PermConsults, PermPartners, PermSupport, PermAudit, PermAnnounce},
+	"support": {PermOverview, PermPatients, PermConsults, PermPayments, PermSupport, PermRefunds, PermRefundRequest, PermAnnounce},
 	"finance": {PermOverview, PermPayments, PermRefunds, PermRefundRequest, PermRefundDecide},
 }
 

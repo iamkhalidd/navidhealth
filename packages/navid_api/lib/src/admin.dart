@@ -532,6 +532,8 @@ abstract final class AdminPerm {
   static const patients = 'patients';
   static const consults = 'consults';
   static const payments = 'payments';
+  static const settings = 'settings';
+  static const announcements = 'announcements';
 }
 
 class AdminRole {
@@ -1218,4 +1220,95 @@ class AdminPaymentList {
 
   /// More than the page shows; narrow the dates.
   final bool more;
+}
+
+class AdminSettings {
+  const AdminSettings({
+    this.bookingsPaused = false,
+    this.pauseMessage = '',
+    this.feeMinKobo = 0,
+    this.feeMaxKobo = 10000000,
+    this.feeMin = '₦0',
+    this.feeMax = '₦100,000',
+    this.updatedBy,
+    this.updatedAt,
+  });
+
+  factory AdminSettings.fromJson(Map<String, dynamic> j) => AdminSettings(
+    bookingsPaused: j['bookings_paused'] == true,
+    pauseMessage: j['pause_message'] as String? ?? '',
+    feeMinKobo: (j['fee_min_kobo'] as num?)?.toInt() ?? 0,
+    feeMaxKobo: (j['fee_max_kobo'] as num?)?.toInt() ?? 10000000,
+    feeMin: j['fee_min'] as String? ?? '',
+    feeMax: j['fee_max'] as String? ?? '',
+    updatedBy: (j['updated_by'] as String?)?.isEmpty ?? true
+        ? null
+        : j['updated_by'] as String,
+    updatedAt: j['updated_at'] == null ? null : _at(j['updated_at']),
+  );
+
+  final bool bookingsPaused;
+  final String pauseMessage;
+  final int feeMinKobo;
+  final int feeMaxKobo;
+  final String feeMin;
+  final String feeMax;
+  final String? updatedBy;
+  final DateTime? updatedAt;
+}
+
+class AdminAnnouncement {
+  const AdminAnnouncement({
+    required this.id,
+    required this.audience,
+    required this.title,
+    required this.body,
+    required this.sentBy,
+    required this.reached,
+    required this.createdAt,
+  });
+
+  factory AdminAnnouncement.fromJson(Map<String, dynamic> j) =>
+      AdminAnnouncement(
+        id: j['id'] as String,
+        audience: j['audience'] as String? ?? 'everyone',
+        title: j['title'] as String? ?? '',
+        body: j['body'] as String? ?? '',
+        sentBy: j['sent_by'] as String? ?? '',
+        reached: (j['reached'] as num?)?.toInt() ?? 0,
+        createdAt: _at(j['created_at']),
+      );
+
+  final String id;
+
+  /// patients, doctors or everyone.
+  final String audience;
+  final String title;
+  final String body;
+  final String sentBy;
+
+  /// How many people got it in their notifications.
+  final int reached;
+  final DateTime createdAt;
+}
+
+class AdminAnnouncementList {
+  const AdminAnnouncementList({
+    this.announcements = const [],
+    this.patients = 0,
+    this.doctors = 0,
+  });
+
+  factory AdminAnnouncementList.fromJson(Map<String, dynamic> j) =>
+      AdminAnnouncementList(
+        announcements: _list(j['announcements'], AdminAnnouncement.fromJson),
+        patients: (j['patients'] as num?)?.toInt() ?? 0,
+        doctors: (j['doctors'] as num?)?.toInt() ?? 0,
+      );
+
+  final List<AdminAnnouncement> announcements;
+
+  /// How many people each audience reaches now.
+  final int patients;
+  final int doctors;
 }

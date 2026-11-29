@@ -233,6 +233,11 @@ func (s *Service) UpdateDoctorProfile(ctx context.Context, doctorID string, u Do
 	if u.FeeKobo != nil && (*u.FeeKobo < 0 || *u.FeeKobo > 10_000_000 || *u.FeeKobo%100 != 0) {
 		return nil, errBadProfile
 	}
+	if u.FeeKobo != nil {
+		if err := checkFeeRange(ctx, s.db, *u.FeeKobo); err != nil {
+			return nil, err
+		}
+	}
 	var modeList, langList []string
 	if u.Modes != nil {
 		if len(*u.Modes) == 0 {

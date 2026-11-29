@@ -13,7 +13,9 @@ import '../features/admin/live/doctors_live_screen.dart';
 import '../features/admin/live/invite_screen.dart';
 import '../features/admin/live/partners_live_screen.dart';
 import '../features/admin/live/patients_live_screen.dart';
+import '../features/admin/live/announcements_live_screen.dart';
 import '../features/admin/live/payments_live_screen.dart';
+import '../features/admin/live/settings_live_screen.dart';
 import '../features/admin/live/staff_live_screen.dart';
 import '../features/admin/live/support_live_screen.dart';
 import '../features/admin/partners_screen.dart';
@@ -40,7 +42,9 @@ GoRouter buildAdminRouter(
             loc.startsWith('/admin/doctors/all') ||
             loc.startsWith('/admin/patients') ||
             loc.startsWith('/admin/consults') ||
-            loc.startsWith('/admin/payments');
+            loc.startsWith('/admin/payments') ||
+            loc.startsWith('/admin/announcements') ||
+            loc.startsWith('/admin/settings');
         return liveOnly ? '/admin' : null;
       }
       final ready = state.signedIn && !state.needsTotp;
@@ -112,6 +116,14 @@ GoRouter buildAdminRouter(
       GoRoute(
         path: '/admin/payments',
         builder: (_, _) => const PaymentsLiveScreen(),
+      ),
+      GoRoute(
+        path: '/admin/announcements',
+        builder: (_, _) => const AnnouncementsLiveScreen(),
+      ),
+      GoRoute(
+        path: '/admin/settings',
+        builder: (_, _) => const SettingsLiveScreen(),
       ),
       GoRoute(
         path: '/admin/audit',

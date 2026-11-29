@@ -123,7 +123,7 @@ func TestAddAndPrefs(t *testing.T) {
 	}
 
 	prefs, err := s.Prefs(ctx, u)
-	if err != nil || len(prefs) != 8 || prefs[0].Channels[SMS] || !prefs[0].Channels[WhatsApp] || len(prefs[6].Locked) != 2 || len(prefs[7].Locked) != 2 {
+	if err != nil || len(prefs) != 9 || prefs[0].Channels[SMS] || !prefs[0].Channels[WhatsApp] || len(prefs[6].Locked) != 2 || len(prefs[7].Locked) != 2 {
 		t.Fatalf("prefs: %+v %v", prefs, err)
 	}
 }

@@ -62,6 +62,11 @@ func (s *Service) Routes(r chi.Router, requireAuth func(http.Handler) http.Handl
 		})
 		r.With(need(PermPayments), limit(300)).Get("/payments", s.handlePayments)
 
+		r.With(need(PermSettings)).Get("/settings", httpx.Handle(s.handleSettings))
+		r.With(need(PermSettings), limit(60)).Patch("/settings", httpx.Handle(s.handleUpdateSettings))
+		r.With(need(PermAnnounce)).Get("/announcements", httpx.Handle(s.handleAnnouncements))
+		r.With(need(PermAnnounce), limit(10)).Post("/announcements", httpx.Handle(s.handleSendAnnouncement))
+
 		r.With(need(PermPartners)).Get("/partners", httpx.Handle(s.handlePartners))
 		r.With(need(PermPartners), limit(60)).Post("/partners", httpx.Handle(s.handleAddPartner))
 		r.With(need(PermPartners), limit(240)).Patch("/partners/{id}", httpx.Handle(s.handleUpdatePartner))
@@ -652,4 +657,48 @@ func (s *Service) handlePayments(w http.ResponseWriter, r *http.Request) {
 	default:
 		httpx.Fail(w, r, bad("bad_format", "Choose json or csv."))
 	}
+}
+
+func (s *Service) handleSettings(w http.ResponseWriter, r *http.Request) error {
+	out, err := s.Settings(r.Context())
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, out)
+	return nil
+}
+
+func (s *Service) handleUpdateSettings(w http.ResponseWriter, r *http.Request) error {
+	var in SettingsUpdate
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	out, err := s.UpdateSettings(r.Context(), userOf(r), in, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, out)
+	return nil
+}
+
+func (s *Service) handleAnnouncements(w http.ResponseWriter, r *http.Request) error {
+	out, err := s.Announcements(r.Context())
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, out)
+	return nil
+}
+
+func (s *Service) handleSendAnnouncement(w http.ResponseWriter, r *http.Request) error {
+	var in AnnouncementInput
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	out, err := s.SendAnnouncement(r.Context(), userOf(r), in, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusCreated, out)
+	return nil
 }

@@ -32,6 +32,7 @@ const (
 	KindReminder = "reminder" // medicine, visit and test reminders the patient set
 	KindAccount  = "account"  // data export ready, account deletion: push and SMS can't be turned off
 	KindUrgent   = "urgent"   // escalations, critical results: push and SMS can't be turned off
+	KindNews     = "news"     // announcements from Navid
 )
 
 // Channels.
@@ -59,9 +60,10 @@ var kinds = map[string]kindInfo{
 	KindReminder: {"My reminders", map[string]bool{Push: true}, nil},
 	KindAccount:  {"Account and security", map[string]bool{Push: true, SMS: true}, []string{Push, SMS}},
 	KindUrgent:   {"Urgent clinical alerts", map[string]bool{Push: true, SMS: true}, []string{Push, SMS}},
+	KindNews:     {"Navid news and updates", map[string]bool{Push: true}, nil},
 }
 
-var kindOrder = []string{KindConsult, KindMessage, KindRx, KindLab, KindPayment, KindReminder, KindAccount, KindUrgent}
+var kindOrder = []string{KindConsult, KindMessage, KindRx, KindLab, KindPayment, KindReminder, KindAccount, KindUrgent, KindNews}
 
 func locked(kind, channel string) bool {
 	for _, c := range kinds[kind].locked {

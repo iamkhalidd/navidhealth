@@ -34,7 +34,7 @@ func TestMigrateTwice(t *testing.T) {
 	).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
-	if n != 52 {
-		t.Fatalf("expected 52 tables, got %d", n)
+	if n != 54 {
+		t.Fatalf("expected 54 tables, got %d", n)
 	}
 }
