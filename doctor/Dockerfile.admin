@@ -1,6 +1,14 @@
 # Admin website: Flutter web build served by nginx.
 # Built from the repo root (compose context ..) so the shared packages are in.
-FROM ghcr.io/cirruslabs/flutter:stable AS build
+FROM debian:bookworm-slim AS build
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git curl unzip xz-utils ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+# Same Flutter as local builds; prebuilt Flutter images lag behind.
+ARG FLUTTER_VERSION=3.50.1
+RUN git clone --depth 1 -b ${FLUTTER_VERSION} https://github.com/flutter/flutter.git /flutter
+ENV PATH=/flutter/bin:$PATH
+RUN flutter config --no-analytics --enable-web && flutter precache --web
 ARG NAVID_API=https://api.navid.kleelab.com
 WORKDIR /src
 COPY packages packages
