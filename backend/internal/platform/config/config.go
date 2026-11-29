@@ -36,12 +36,17 @@ type Config struct {
 	JWTSecret []byte // signs access tokens; at least 32 bytes
 	DataKey   []byte // 32 bytes, base64 in the env; encrypts secrets at rest
 
-	SMSProvider   string // "log" (dev/test only) or "termii"
+	// TestProviders lets prod run with the log SMS sender and the fake payment
+	// gateway, for a pre-launch server. Sign-in codes land in the logs and
+	// every payment succeeds, so it must be off once real people use it.
+	TestProviders bool
+
+	SMSProvider   string // "log" (dev/test, or prod with TestProviders) or "termii"
 	TermiiAPIKey  string
 	TermiiSender  string
 	TermiiBaseURL string
 
-	PaymentsProvider  string // "fake" (dev/test only) or "paystack"
+	PaymentsProvider  string // "fake" (dev/test, or prod with TestProviders) or "paystack"
 	PaystackSecretKey string
 	PaystackBaseURL   string
 	PaystackCallback  string // optional web return URL
@@ -138,14 +143,17 @@ func load(get func(string) string) (Config, error) {
 	}
 	c.DataKey = key
 
+	c.TestProviders = get("NAVID_TEST_PROVIDERS") == "true"
+	strict := c.Env == EnvProd && !c.TestProviders // prod refuses stand-in providers
+
 	c.SMSProvider = or(get("NAVID_SMS_PROVIDER"), "log")
 	c.TermiiAPIKey = get("NAVID_TERMII_API_KEY")
 	c.TermiiSender = or(get("NAVID_TERMII_SENDER_ID"), "Navid")
 	c.TermiiBaseURL = or(get("NAVID_TERMII_BASE_URL"), "https://v3.api.termii.com")
 	switch c.SMSProvider {
 	case "log":
-		if c.Env == EnvProd {
-			errs = append(errs, errors.New("NAVID_SMS_PROVIDER=log only works outside prod; use termii"))
+		if strict {
+			errs = append(errs, errors.New("NAVID_SMS_PROVIDER=log only works outside prod (or with NAVID_TEST_PROVIDERS=true); use termii"))
 		}
 	case "termii":
 		if c.TermiiAPIKey == "" {
@@ -162,8 +170,8 @@ func load(get func(string) string) (Config, error) {
 	c.PayerEmailDomain = or(get("NAVID_PAYER_EMAIL_DOMAIN"), "payers.navid.ng")
 	switch c.PaymentsProvider {
 	case "fake":
-		if c.Env == EnvProd {
-			errs = append(errs, errors.New("NAVID_PAYMENTS_PROVIDER=fake only works outside prod; use paystack"))
+		if strict {
+			errs = append(errs, errors.New("NAVID_PAYMENTS_PROVIDER=fake only works outside prod (or with NAVID_TEST_PROVIDERS=true); use paystack"))
 		}
 	case "paystack":
 		if !strings.HasPrefix(c.PaystackSecretKey, "sk_") {

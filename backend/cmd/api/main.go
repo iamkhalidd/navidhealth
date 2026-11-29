@@ -63,6 +63,11 @@ func run() error {
 		slog.Info("schema ready", "version", v)
 	}
 
+	if cfg.Env == config.EnvProd && (cfg.SMSProvider == "log" || cfg.PaymentsProvider == "fake") {
+		slog.Warn("TEST PROVIDERS ON: sign-in codes go to the log and payments always succeed; not for real patients",
+			"sms", cfg.SMSProvider, "payments", cfg.PaymentsProvider)
+	}
+
 	var sms auth.SMSSender = auth.LogSender{}
 	if cfg.SMSProvider == "termii" {
 		sms = auth.Termii{APIKey: cfg.TermiiAPIKey, SenderID: cfg.TermiiSender, BaseURL: cfg.TermiiBaseURL}

@@ -163,3 +163,31 @@ func TestTrustedProxies(t *testing.T) {
 		}
 	}
 }
+
+func TestProdTestProviders(t *testing.T) {
+	prod := map[string]string{
+		"NAVID_ENV":                "prod",
+		"NAVID_SMS_PROVIDER":       "log",
+		"NAVID_PAYMENTS_PROVIDER":  "fake",
+		"NAVID_LIVEKIT_URL":        "wss://video.navid.ng",
+		"NAVID_LIVEKIT_API_KEY":    "APIkey",
+		"NAVID_LIVEKIT_API_SECRET": strings.Repeat("s", 32),
+		"NAVID_PUSH_PROVIDER":      "fcm",
+		"NAVID_FCM_CREDENTIALS":    "/etc/navid/fcm.json",
+		"NAVID_STORAGE_DIR":        "/var/lib/navid/files",
+	}
+	if _, err := load(env(prod)); err == nil {
+		t.Fatal("prod must refuse log SMS and fake payments without NAVID_TEST_PROVIDERS")
+	}
+	prod["NAVID_TEST_PROVIDERS"] = "true"
+	c, err := load(env(prod))
+	if err != nil || !c.TestProviders {
+		t.Fatalf("test providers should be allowed when asked for: %v", err)
+	}
+	// The switch doesn't loosen the live-key rule for real Paystack.
+	prod["NAVID_PAYMENTS_PROVIDER"] = "paystack"
+	prod["NAVID_PAYSTACK_SECRET_KEY"] = "sk_test_abc"
+	if _, err := load(env(prod)); err == nil || !strings.Contains(err.Error(), "live key") {
+		t.Fatalf("prod paystack must still need a live key: %v", err)
+	}
+}
