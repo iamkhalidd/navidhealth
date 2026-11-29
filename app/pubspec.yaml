@@ -18,6 +18,8 @@ dependencies:
   navid_ui:
     path: ../packages/navid_ui
   livekit_client: ^2.14.0
+  webview_flutter: ^4.14.1
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

@@ -12,8 +12,10 @@ import '../../data/demo_data.dart';
 import '../../data/from_api.dart' show clockLabel;
 import '../../widgets/common.dart';
 import '../../widgets/page.dart';
+import 'checkout_screen.dart';
 
-/// Checkout for the booked consult. Demo only: no money moves.
+/// Checkout for the booked consult. Live, card and transfer open
+/// Paystack's page; in the demo no money moves.
 class PayScreen extends StatefulWidget {
   const PayScreen({super.key});
 
@@ -52,15 +54,36 @@ class _PayScreenState extends State<PayScreen> {
     final app = AppScope.read(context);
     if (!app.isDemo) {
       String? problem;
+      var notDeclined = false;
       try {
         final started = await app.startPayment(_method);
-        final p = await app.waitForPayment(started.id);
+        var end = CheckoutEnd.returned;
+        if (started.authorizationUrl case final url? when url.isNotEmpty) {
+          if (!mounted) return;
+          end = await openCheckout(
+            context,
+            url: url,
+            reference: started.reference,
+            isPaid: () async => (await app.checkPayment(started.id)).isPaid,
+          );
+        }
+        // Closed by hand: one check, in case it went through anyway.
+        final p = await app.waitForPayment(
+          started.id,
+          limit: end == CheckoutEnd.closed
+              ? Duration.zero
+              : const Duration(minutes: 3),
+        );
         if (!p.isPaid) {
           problem =
               p.failureReason ??
-              (p.isPending
-                  ? 'We haven’t heard from your bank yet. Try again in a minute.'
-                  : 'The payment didn’t go through. Try again.');
+              (!p.isPending
+                  ? 'The payment didn’t go through. Try again.'
+                  : end == CheckoutEnd.closed
+                  ? 'You closed the payment page before it finished.'
+                  : 'We haven’t heard from your bank yet. Try again in a minute.');
+          // Not a decline: the patient stopped or the bank is slow.
+          notDeclined = p.isPending;
         }
       } on ApiException catch (e) {
         problem = e.message;
@@ -68,7 +91,7 @@ class _PayScreenState extends State<PayScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
       if (problem != null) {
-        if (_method == PayMethod.card) {
+        if (_method == PayMethod.card && !notDeclined) {
           setState(() {
             _declined = problem;
             _heldUntil ??= _holdEnd(booking);

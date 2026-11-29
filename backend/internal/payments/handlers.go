@@ -14,6 +14,9 @@ import (
 // signature is its check.
 func (s *Service) Routes(r chi.Router, requireAuth func(http.Handler) http.Handler) {
 	r.Post("/webhooks/paystack", s.handleWebhook)
+	// Where Paystack's page sends the patient after paying. The app closes
+	// the page before it loads; a browser tab shows this note.
+	r.Get("/payments/return", handleReturn)
 
 	r.Group(func(r chi.Router) {
 		r.Use(requireAuth)
@@ -68,6 +71,19 @@ func (s *Service) handleReceipt(w http.ResponseWriter, r *http.Request) error {
 	}
 	httpx.JSON(w, http.StatusOK, rc)
 	return nil
+}
+
+const returnPage = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Navid payment</title>
+<style>body{font-family:system-ui,sans-serif;background:#F4F6F2;color:#0C2016;display:grid;place-items:center;min-height:100vh;margin:0}
+main{background:#fff;border-radius:24px;padding:32px;max-width:340px;text-align:center}h1{font-size:20px;margin:0 0 8px}p{color:#5B6B60;margin:0}</style>
+</head><body><main><h1>Thank you</h1><p>Go back to Navid. Your booking shows there as soon as your bank confirms the payment.</p></main></body></html>`
+
+func handleReturn(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	_, _ = io.WriteString(w, returnPage)
 }
 
 func (s *Service) handleWebhook(w http.ResponseWriter, r *http.Request) {
