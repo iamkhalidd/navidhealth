@@ -54,6 +54,14 @@ func (s *Service) Routes(r chi.Router, requireAuth func(http.Handler) http.Handl
 			w.Post("/{id}/sign-out", httpx.Handle(s.handleSignOutPatient))
 		})
 
+		r.Route("/consults", func(r chi.Router) {
+			r.Use(need(PermConsults))
+			r.With(limit(600)).Get("/", httpx.Handle(s.handleConsults))
+			r.With(limit(600)).Get("/{id}", httpx.Handle(s.handleConsult))
+			r.With(limit(60)).Post("/{id}/cancel", httpx.Handle(s.handleCancelConsult))
+		})
+		r.With(need(PermPayments), limit(300)).Get("/payments", s.handlePayments)
+
 		r.With(need(PermPartners)).Get("/partners", httpx.Handle(s.handlePartners))
 		r.With(need(PermPartners), limit(60)).Post("/partners", httpx.Handle(s.handleAddPartner))
 		r.With(need(PermPartners), limit(240)).Patch("/partners/{id}", httpx.Handle(s.handleUpdatePartner))
@@ -578,4 +586,70 @@ func (s *Service) handleSignOutPatient(w http.ResponseWriter, r *http.Request) e
 	}
 	httpx.JSON(w, http.StatusOK, p)
 	return nil
+}
+
+// ---------- consults and payments ----------
+
+func (s *Service) handleConsults(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	list, err := s.Consults(r.Context(), ConsultFilter{View: q.Get("view"), Q: q.Get("q"),
+		DoctorID: q.Get("doctor"), PatientID: q.Get("patient")})
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"consults": list})
+	return nil
+}
+
+func (s *Service) handleConsult(w http.ResponseWriter, r *http.Request) error {
+	c, err := s.Consult(r.Context(), userOf(r), chi.URLParam(r, "id"), peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, c)
+	return nil
+}
+
+func (s *Service) handleCancelConsult(w http.ResponseWriter, r *http.Request) error {
+	var in struct {
+		Reason string `json:"reason"`
+		Refund bool   `json:"refund"`
+	}
+	if err := httpx.Decode(r, &in); err != nil {
+		return err
+	}
+	c, err := s.CancelConsult(r.Context(), userOf(r), roleFrom(r.Context()), chi.URLParam(r, "id"), in.Reason, in.Refund, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, c)
+	return nil
+}
+
+func (s *Service) handlePayments(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	f := PaymentFilter{Status: q.Get("status"), Q: q.Get("q"), From: q.Get("from"), To: q.Get("to")}
+	switch q.Get("format") {
+	case "", "json":
+		list, err := s.Payments(r.Context(), f)
+		if err != nil {
+			httpx.Fail(w, r, err)
+			return
+		}
+		httpx.JSON(w, http.StatusOK, list)
+	case "csv":
+		var buf bytes.Buffer
+		if err := s.PaymentsCSV(r.Context(), userOf(r), f, peerIP(r), &buf); err != nil {
+			httpx.Fail(w, r, err)
+			return
+		}
+		h := w.Header()
+		h.Set("Content-Type", "text/csv; charset=utf-8")
+		h.Set("Content-Disposition", `attachment; filename="navid-payments-`+s.now().In(lagos).Format("2006-01-02")+`.csv"`)
+		h.Set("X-Content-Type-Options", "nosniff")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write(buf.Bytes())
+	default:
+		httpx.Fail(w, r, bad("bad_format", "Choose json or csv."))
+	}
 }

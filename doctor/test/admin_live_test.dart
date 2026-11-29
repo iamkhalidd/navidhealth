@@ -88,17 +88,34 @@ const _perms = {
     'audit',
     'staff',
     'patients',
+    'consults',
+    'payments',
   ],
   'medical': [
     'overview',
     'doctors',
     'patients',
+    'consults',
     'partners',
     'support',
     'audit',
   ],
-  'support': ['overview', 'patients', 'support', 'refunds', 'refunds.request'],
-  'finance': ['overview', 'refunds', 'refunds.request', 'refunds.decide'],
+  'support': [
+    'overview',
+    'patients',
+    'consults',
+    'payments',
+    'support',
+    'refunds',
+    'refunds.request',
+  ],
+  'finance': [
+    'overview',
+    'payments',
+    'refunds',
+    'refunds.request',
+    'refunds.decide',
+  ],
 };
 
 Map<String, dynamic> _staff(
@@ -190,6 +207,47 @@ class AdminServer {
         'reason': null,
       },
     ],
+  };
+
+  String consultStatus = 'booked';
+
+  Map<String, dynamic> _consult() => {
+    'id': 'cs1',
+    'at': _inUtc(const Duration(hours: 30)),
+    'ends': _inUtc(const Duration(hours: 30, minutes: 20)),
+    'mode': 'video',
+    'status': consultStatus,
+    'doctor_id': 'doc1',
+    'doctor': 'Dr. Kemi Adeyemi',
+    'patient_id': 'pt1',
+    'navid_id': 'NV-4471',
+    'patient': 'Chidi Nnamdi',
+    'price': '₦15,000',
+    'paid': '₦15,000',
+    'payment': 'paid',
+    'refunded': consultStatus == 'cancelled' ? '₦15,000' : '₦0',
+  };
+
+  Map<String, dynamic> _consultDetail() => {
+    ..._consult(),
+    'booked_at': _inUtc(const Duration(days: -2)),
+    'cancelled_at': consultStatus == 'cancelled' ? _inUtc(Duration.zero) : null,
+    'payments': [
+      {
+        'id': 'pay1',
+        'reference': 'NVT-0001',
+        'method': 'card',
+        'status': 'paid',
+        'amount': '₦15,000',
+        'fee': '₦225',
+        'paid_with': 'Visa •••• 4081',
+        'paid_at': _inUtc(const Duration(days: -2)),
+        'refundable_kobo': consultStatus == 'cancelled' ? 0 : 1500000,
+      },
+    ],
+    'refunds': [if (consultStatus == 'cancelled') _refund('rf3', 'approved')],
+    'can_cancel': consultStatus == 'booked',
+    'refundable_kobo': consultStatus == 'cancelled' ? 0 : 1500000,
   };
 
   Map<String, dynamic> _patient() => {
@@ -527,6 +585,55 @@ class AdminServer {
       case 'POST /v1/admin/patients/pt1/sign-out':
         devices = 0;
         return _json(_patientDetail());
+      case 'GET /v1/admin/consults':
+        return _json({
+          'consults': [_consult()],
+        });
+      case 'GET /v1/admin/consults/cs1':
+        return _json(_consultDetail());
+      case 'POST /v1/admin/consults/cs1/cancel':
+        consultStatus = 'cancelled';
+        return _json(_consultDetail());
+      case 'GET /v1/admin/payments':
+        if (r.url.queryParameters['format'] == 'csv') {
+          return http.Response(
+            'reference,amount\nNVT-0001,"₦15,000"\n',
+            200,
+            headers: {'content-type': 'text/csv; charset=utf-8'},
+          );
+        }
+        return _json({
+          'payments': [
+            {
+              'id': 'pay1',
+              'reference': 'NVT-0001',
+              'created_at': _inUtc(const Duration(days: -2)),
+              'paid_at': _inUtc(const Duration(days: -2)),
+              'method': 'card',
+              'provider': 'paystack',
+              'status': 'paid',
+              'amount': '₦15,000',
+              'amount_kobo': 1500000,
+              'fee': '₦225',
+              'paid_with': 'Visa •••• 4081',
+              'refunded': '₦0',
+              'refund_pending': '₦0',
+              'payer': 'Chidi Nnamdi',
+              'navid_id': 'NV-4471',
+              'doctor': 'Dr. Kemi Adeyemi',
+              'consult_id': 'cs1',
+            },
+          ],
+          'totals': {
+            'count': 1,
+            'paid': '₦15,000',
+            'fees': '₦225',
+            'refunded': '₦0',
+            'refund_pending': '₦0',
+            'net': '₦14,775',
+          },
+          'more': false,
+        });
       case 'GET /v1/admin/audit':
         final older = r.url.queryParameters['before'] != null;
         return _json({
@@ -1016,7 +1123,78 @@ void main() {
     expect(find.text('Audit log'), findsNothing);
     expect(find.text('Staff'), findsNothing);
     expect(find.text('Patients'), findsNothing);
+    expect(find.text('Consults'), findsNothing);
+    expect(find.text('Payments'), findsOneWidget);
     expect(find.text('My account'), findsOneWidget);
+  });
+
+  testWidgets('live admin: cancel a consult with a refund', (tester) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true, adminRole: 'support');
+    final state = await signedIn(server);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/consults'),
+    );
+    await step(tester, 8);
+    expect(server.queries['GET /v1/admin/consults'], {'view': 'upcoming'});
+    expect(find.textContaining('Chidi Nnamdi (NV-4471)'), findsOneWidget);
+
+    await tester.tap(find.textContaining('Chidi Nnamdi (NV-4471)'));
+    await step(tester, 8);
+    expect(find.textContaining('NVT-0001'), findsOneWidget);
+    expect(find.textContaining('Visa •••• 4081'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Cancel consult'));
+    await step(tester);
+    expect(find.text('Refund ₦15,000'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).last, 'Doctor unwell');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Cancel consult'));
+    await step(tester);
+    expect(server.bodies['POST /v1/admin/consults/cs1/cancel'], {
+      'reason': 'Doctor unwell',
+      'refund': true,
+    });
+    expect(find.widgetWithText(OutlinedButton, 'Cancel consult'), findsNothing);
+    expect(find.textContaining('Approved, sending'), findsOneWidget);
+  });
+
+  testWidgets('live admin: payments with totals and CSV copy', (tester) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true, adminRole: 'finance');
+    final state = await signedIn(server);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/payments'),
+    );
+    await step(tester, 8);
+    expect(server.queries['GET /v1/admin/payments']?['from'], isNotNull);
+    expect(find.text('₦14,775'), findsOneWidget);
+    expect(find.textContaining('NVT-0001'), findsOneWidget);
+
+    await tester.tap(find.text('Failed'));
+    await step(tester);
+    expect(server.queries['GET /v1/admin/payments']?['status'], 'failed');
+
+    await tester.tap(find.text('Copy CSV'));
+    await step(tester);
+    expect(copied, contains('NVT-0001'));
+    expect(find.textContaining('Copied 1 payment as CSV'), findsOneWidget);
   });
 
   testWidgets('live admin: accept an invite and choose a password', (

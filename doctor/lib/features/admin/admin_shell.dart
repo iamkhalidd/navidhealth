@@ -12,6 +12,8 @@ enum AdminPage {
   approvals,
   doctors,
   patients,
+  consults,
+  payments,
   support,
   partners,
   audit,
@@ -31,6 +33,8 @@ bool adminMayOpen(DoctorState state, String path) {
   if (p.startsWith('/admin/audit')) return can(n.AdminPerm.audit);
   if (p.startsWith('/admin/staff')) return can(n.AdminPerm.staff);
   if (p.startsWith('/admin/patients')) return can(n.AdminPerm.patients);
+  if (p.startsWith('/admin/consults')) return can(n.AdminPerm.consults);
+  if (p.startsWith('/admin/payments')) return can(n.AdminPerm.payments);
   return true;
 }
 
@@ -243,6 +247,24 @@ class AdminSidebar extends StatelessWidget {
                 'Patients',
                 page: AdminPage.patients,
                 route: '/admin/patients',
+              ),
+            ],
+            if (!state.isDemo && can(n.AdminPerm.consults)) ...[
+              const SizedBox(height: 4),
+              item(
+                Symbols.event_note_rounded,
+                'Consults',
+                page: AdminPage.consults,
+                route: '/admin/consults',
+              ),
+            ],
+            if (!state.isDemo && can(n.AdminPerm.payments)) ...[
+              const SizedBox(height: 4),
+              item(
+                Symbols.payments_rounded,
+                'Payments',
+                page: AdminPage.payments,
+                route: '/admin/payments',
               ),
             ],
             if (can(n.AdminPerm.support) || can(n.AdminPerm.refunds)) ...[

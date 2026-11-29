@@ -349,6 +349,90 @@ class NavidApi {
         await _call('POST', _patientPath(id, '/sign-out')),
       );
 
+  /// view: upcoming, today, past, cancelled or all. q: Navid ID, a name or
+  /// a consult id.
+  Future<List<AdminConsult>> adminConsults({
+    String view = 'upcoming',
+    String q = '',
+    String? doctorId,
+    String? patientId,
+  }) async {
+    final j = await _call(
+      'GET',
+      '/v1/admin/consults',
+      query: {
+        'view': view,
+        if (q.isNotEmpty) 'q': q,
+        'doctor': ?doctorId,
+        'patient': ?patientId,
+      },
+    );
+    return [
+      for (final c in (j['consults'] as List? ?? const []))
+        AdminConsult.fromJson(c as Map<String, dynamic>),
+    ];
+  }
+
+  String _consultPath(String id, [String tail = '']) =>
+      '/v1/admin/consults/${Uri.encodeComponent(id)}$tail';
+
+  /// Opening a consult is logged against the patient.
+  Future<AdminConsultDetail> adminConsult(String id) async =>
+      AdminConsultDetail.fromJson(await _call('GET', _consultPath(id)));
+
+  /// Cancels a booked consult. With [refund], everything paid goes back;
+  /// over ₦20,000 a second admin approves it.
+  Future<AdminConsultDetail> cancelConsult(
+    String id,
+    String reason, {
+    bool refund = false,
+  }) async => AdminConsultDetail.fromJson(
+    await _call(
+      'POST',
+      _consultPath(id, '/cancel'),
+      body: {'reason': reason, 'refund': refund},
+    ),
+  );
+
+  Map<String, String> _paymentQuery(
+    String? status,
+    String? from,
+    String? to,
+    String q,
+  ) => {'status': ?status, 'from': ?from, 'to': ?to, if (q.isNotEmpty) 'q': q};
+
+  /// Newest first. from and to are YYYY-MM-DD in Lagos.
+  Future<AdminPaymentList> adminPayments({
+    String? status,
+    String? from,
+    String? to,
+    String q = '',
+  }) async => AdminPaymentList.fromJson(
+    await _call(
+      'GET',
+      '/v1/admin/payments',
+      query: _paymentQuery(status, from, to, q),
+    ),
+  );
+
+  /// Up to 5,000 payments as CSV text. The export is logged.
+  Future<String> adminPaymentsCsv({
+    String? status,
+    String? from,
+    String? to,
+    String q = '',
+  }) async {
+    final query = {'format': 'csv', ..._paymentQuery(status, from, to, q)};
+    if (_tokens == null) throw _signedOut;
+    var res = await _send('GET', '/v1/admin/payments', null, query, true);
+    if (res.statusCode == 401) {
+      if (await _refresh() == null) throw _signedOut;
+      res = await _send('GET', '/v1/admin/payments', null, query, true);
+    }
+    if (res.statusCode >= 400) _decode(res);
+    return utf8.decode(res.bodyBytes);
+  }
+
   /// period: today, week or month.
   Future<AdminOverview> adminOverview(String period) async =>
       AdminOverview.fromJson(

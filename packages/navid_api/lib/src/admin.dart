@@ -530,6 +530,8 @@ abstract final class AdminPerm {
   static const audit = 'audit';
   static const staff = 'staff';
   static const patients = 'patients';
+  static const consults = 'consults';
+  static const payments = 'payments';
 }
 
 class AdminRole {
@@ -967,4 +969,253 @@ class AdminPatientDetail {
   final String? suspendedReason;
   final DateTime? suspendedAt;
   final DateTime? deletionRequestedAt;
+}
+
+/// A booking in the admin consults list. Never the reason for the visit.
+class AdminConsult {
+  const AdminConsult({
+    required this.id,
+    required this.at,
+    required this.ends,
+    required this.mode,
+    required this.status,
+    required this.doctorId,
+    required this.doctor,
+    required this.patientId,
+    required this.navidId,
+    required this.patient,
+    required this.price,
+    required this.paid,
+    required this.payment,
+    required this.refunded,
+  });
+
+  factory AdminConsult.fromJson(Map<String, dynamic> j) => AdminConsult(
+    id: j['id'] as String,
+    at: DateTime.parse(j['at'] as String),
+    ends: DateTime.parse(j['ends'] as String),
+    mode: j['mode'] as String? ?? '',
+    status: j['status'] as String? ?? '',
+    doctorId: j['doctor_id'] as String? ?? '',
+    doctor: j['doctor'] as String? ?? '',
+    patientId: j['patient_id'] as String? ?? '',
+    navidId: j['navid_id'] as String? ?? '',
+    patient: j['patient'] as String? ?? '',
+    price: j['price'] as String? ?? '',
+    paid: j['paid'] as String? ?? '',
+    payment: j['payment'] as String? ?? 'unpaid',
+    refunded: j['refunded'] as String? ?? '',
+  );
+
+  final String id;
+  final DateTime at;
+  final DateTime ends;
+  final String mode;
+  final String status;
+  final String doctorId;
+  final String doctor;
+  final String patientId;
+  final String navidId;
+  final String patient;
+  final String price;
+  final String paid;
+
+  /// paid, pending, failed, refunded, partly_refunded or unpaid.
+  final String payment;
+  final String refunded;
+}
+
+/// One payment on a consult.
+class AdminPaymentLine {
+  const AdminPaymentLine({
+    required this.id,
+    required this.reference,
+    required this.method,
+    required this.status,
+    required this.amount,
+    required this.fee,
+    this.paidWith,
+    this.paidAt,
+    required this.refundableKobo,
+  });
+
+  factory AdminPaymentLine.fromJson(Map<String, dynamic> j) => AdminPaymentLine(
+    id: j['id'] as String,
+    reference: j['reference'] as String? ?? '',
+    method: j['method'] as String? ?? '',
+    status: j['status'] as String? ?? '',
+    amount: j['amount'] as String? ?? '',
+    fee: j['fee'] as String? ?? '',
+    paidWith: j['paid_with'] as String?,
+    paidAt: _when(j['paid_at']),
+    refundableKobo: j['refundable_kobo'] as int? ?? 0,
+  );
+
+  final String id;
+  final String reference;
+  final String method;
+  final String status;
+  final String amount;
+  final String fee;
+  final String? paidWith;
+  final DateTime? paidAt;
+  final int refundableKobo;
+}
+
+class AdminConsultDetail {
+  const AdminConsultDetail({
+    required this.consult,
+    required this.bookedAt,
+    this.startedAt,
+    this.endedAt,
+    this.cancelledAt,
+    this.rescheduled = false,
+    this.stars,
+    this.payments = const [],
+    this.refunds = const [],
+    this.canCancel = false,
+    this.refundableKobo = 0,
+  });
+
+  factory AdminConsultDetail.fromJson(Map<String, dynamic> j) =>
+      AdminConsultDetail(
+        consult: AdminConsult.fromJson(j),
+        bookedAt: DateTime.parse(j['booked_at'] as String),
+        startedAt: _when(j['started_at']),
+        endedAt: _when(j['ended_at']),
+        cancelledAt: _when(j['cancelled_at']),
+        rescheduled: j['rescheduled'] == true,
+        stars: j['stars'] as int?,
+        payments: _list(j['payments'], AdminPaymentLine.fromJson),
+        refunds: _list(j['refunds'], AdminRefund.fromJson),
+        canCancel: j['can_cancel'] == true,
+        refundableKobo: j['refundable_kobo'] as int? ?? 0,
+      );
+
+  final AdminConsult consult;
+  final DateTime bookedAt;
+  final DateTime? startedAt;
+  final DateTime? endedAt;
+  final DateTime? cancelledAt;
+  final bool rescheduled;
+  final int? stars;
+  final List<AdminPaymentLine> payments;
+  final List<AdminRefund> refunds;
+  final bool canCancel;
+
+  /// Paid and not yet refunded.
+  final int refundableKobo;
+}
+
+/// A row on the payments page.
+class AdminPayment {
+  const AdminPayment({
+    required this.id,
+    required this.reference,
+    required this.createdAt,
+    this.paidAt,
+    required this.method,
+    required this.provider,
+    required this.status,
+    required this.amount,
+    required this.fee,
+    this.paidWith,
+    this.failureReason,
+    required this.refunded,
+    required this.refundPending,
+    required this.payer,
+    required this.navidId,
+    required this.doctor,
+    required this.consultId,
+  });
+
+  factory AdminPayment.fromJson(Map<String, dynamic> j) => AdminPayment(
+    id: j['id'] as String,
+    reference: j['reference'] as String? ?? '',
+    createdAt: DateTime.parse(j['created_at'] as String),
+    paidAt: _when(j['paid_at']),
+    method: j['method'] as String? ?? '',
+    provider: j['provider'] as String? ?? '',
+    status: j['status'] as String? ?? '',
+    amount: j['amount'] as String? ?? '',
+    fee: j['fee'] as String? ?? '',
+    paidWith: j['paid_with'] as String?,
+    failureReason: j['failure_reason'] as String?,
+    refunded: j['refunded'] as String? ?? '',
+    refundPending: j['refund_pending'] as String? ?? '',
+    payer: j['payer'] as String? ?? '',
+    navidId: j['navid_id'] as String? ?? '',
+    doctor: j['doctor'] as String? ?? '',
+    consultId: j['consult_id'] as String? ?? '',
+  );
+
+  final String id;
+  final String reference;
+  final DateTime createdAt;
+  final DateTime? paidAt;
+  final String method;
+  final String provider;
+  final String status;
+  final String amount;
+  final String fee;
+  final String? paidWith;
+  final String? failureReason;
+  final String refunded;
+  final String refundPending;
+  final String payer;
+  final String navidId;
+  final String doctor;
+  final String consultId;
+}
+
+class AdminPaymentTotals {
+  const AdminPaymentTotals({
+    this.count = 0,
+    this.paid = '',
+    this.fees = '',
+    this.refunded = '',
+    this.refundPending = '',
+    this.net = '',
+  });
+
+  factory AdminPaymentTotals.fromJson(Map<String, dynamic> j) =>
+      AdminPaymentTotals(
+        count: j['count'] as int? ?? 0,
+        paid: j['paid'] as String? ?? '',
+        fees: j['fees'] as String? ?? '',
+        refunded: j['refunded'] as String? ?? '',
+        refundPending: j['refund_pending'] as String? ?? '',
+        net: j['net'] as String? ?? '',
+      );
+
+  final int count;
+  final String paid;
+  final String fees;
+  final String refunded;
+  final String refundPending;
+
+  /// Paid less fees and refunds sent or pending.
+  final String net;
+}
+
+class AdminPaymentList {
+  const AdminPaymentList({
+    this.payments = const [],
+    this.totals = const AdminPaymentTotals(),
+    this.more = false,
+  });
+
+  factory AdminPaymentList.fromJson(Map<String, dynamic> j) => AdminPaymentList(
+    payments: _list(j['payments'], AdminPayment.fromJson),
+    totals: AdminPaymentTotals.fromJson(
+      j['totals'] as Map<String, dynamic>? ?? const {},
+    ),
+    more: j['more'] == true,
+  );
+
+  final List<AdminPayment> payments;
+  final AdminPaymentTotals totals;
+
+  /// More than the page shows; narrow the dates.
+  final bool more;
 }
