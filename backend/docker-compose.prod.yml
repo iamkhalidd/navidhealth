@@ -85,6 +85,47 @@ services:
     # No ports and not on dokploy-network: only the API can reach it.
     networks: [default]
 
+  # Nightly encrypted backups of the database and stored files, each one
+  # test-restored before it counts. See backup/README.md to restore.
+  backup:
+    build:
+      context: ./backup
+    restart: unless-stopped
+    depends_on:
+      navid-db:
+        condition: service_healthy
+    environment:
+      TZ: Africa/Lagos
+      PGHOST: navid-db
+      PGUSER: navid
+      PGDATABASE: navid
+      PGPASSWORD: ${POSTGRES_PASSWORD:?}
+      # Passphrase the backup files are encrypted with. Without its own value
+      # it is NAVID_DATA_KEY. Keep a copy somewhere other than this server.
+      NAVID_BACKUP_KEY: ${NAVID_BACKUP_KEY:-${NAVID_DATA_KEY:?}}
+      NAVID_BACKUP_HOUR: ${NAVID_BACKUP_HOUR:-2}
+      NAVID_BACKUP_KEEP_DAYS: ${NAVID_BACKUP_KEEP_DAYS:-14}
+      # Offsite copy (any S3-style storage). Leave NAVID_BACKUP_REMOTE empty
+      # to keep backups on this server only. Example: offsite:navid-backups
+      NAVID_BACKUP_REMOTE: ${NAVID_BACKUP_REMOTE:-}
+      NAVID_BACKUP_REMOTE_KEEP_DAYS: ${NAVID_BACKUP_REMOTE_KEEP_DAYS:-30}
+      RCLONE_CONFIG_OFFSITE_TYPE: s3
+      RCLONE_CONFIG_OFFSITE_PROVIDER: ${NAVID_BACKUP_S3_PROVIDER:-Other}
+      RCLONE_CONFIG_OFFSITE_ENDPOINT: ${NAVID_BACKUP_S3_ENDPOINT:-}
+      RCLONE_CONFIG_OFFSITE_REGION: ${NAVID_BACKUP_S3_REGION:-auto}
+      RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID: ${NAVID_BACKUP_S3_ACCESS_KEY:-}
+      RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY: ${NAVID_BACKUP_S3_SECRET_KEY:-}
+      RCLONE_CONFIG_OFFSITE_NO_CHECK_BUCKET: "true"
+    volumes:
+      - navid-backups:/backups
+      - navid-files:/data:ro
+    healthcheck:
+      # Unhealthy when the last good backup is over 26 hours old.
+      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(cat /backups/last-ok-at 2>/dev/null || echo 0) )) -lt 93600"]
+      interval: 10m
+      start_period: 15m
+    networks: [default]
+
   livekit:
     image: livekit/livekit-server:v1.13.11
     restart: unless-stopped
@@ -118,6 +159,7 @@ services:
 volumes:
   navid-pgdata:
   navid-files:
+  navid-backups:
 
 networks:
   dokploy-network:
