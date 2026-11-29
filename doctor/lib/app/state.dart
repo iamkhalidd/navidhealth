@@ -1269,7 +1269,9 @@ class DoctorState extends ChangeNotifier {
     if (api == null || !adminApp || !_signedIn || needsTotp) return;
     try {
       adminMe = await api.adminMe();
-      adminDisplayName = adminMe!.name.isEmpty ? adminDisplayName : adminMe!.name;
+      adminDisplayName = adminMe!.name.isEmpty
+          ? adminDisplayName
+          : adminMe!.name;
       notifyListeners();
     } on n.ApiException {
       return;

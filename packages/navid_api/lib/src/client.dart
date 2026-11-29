@@ -269,6 +269,86 @@ class NavidApi {
     ),
   );
 
+  /// status: empty (approved and suspended), approved, suspended, rejected
+  /// or all.
+  Future<List<AdminDoctor>> adminDoctors({String? status, String? q}) async {
+    final j = await _call(
+      'GET',
+      '/v1/admin/doctors/all',
+      query: {'status': ?status, 'q': ?q},
+    );
+    return [
+      for (final d in (j['doctors'] as List? ?? const []))
+        AdminDoctor.fromJson(d as Map<String, dynamic>),
+    ];
+  }
+
+  String _doctorPath(String id, [String tail = '']) =>
+      '/v1/admin/doctors/${Uri.encodeComponent(id)}$tail';
+
+  Future<AdminDoctorDetail> adminDoctor(String id) async =>
+      AdminDoctorDetail.fromJson(await _call('GET', _doctorPath(id)));
+
+  Future<AdminDoctorDetail> _doctorChange(
+    String id,
+    String tail,
+    String reason,
+  ) async {
+    final j = await _call(
+      'POST',
+      _doctorPath(id, tail),
+      body: {'reason': reason},
+    );
+    return AdminDoctorDetail.fromJson(j['doctor'] as Map<String, dynamic>);
+  }
+
+  /// Signs the doctor out and stops new bookings. Their booked consults stay.
+  Future<AdminDoctorDetail> suspendDoctor(String id, String reason) =>
+      _doctorChange(id, '/suspend', reason);
+
+  Future<AdminDoctorDetail> reinstateDoctor(String id, {String reason = ''}) =>
+      _doctorChange(id, '/reinstate', reason);
+
+  /// Search by Navid ID, phone, email or name (2 characters at least).
+  Future<List<AdminPatient>> adminPatients(String q) async {
+    final j = await _call('GET', '/v1/admin/patients', query: {'q': q});
+    return [
+      for (final p in (j['patients'] as List? ?? const []))
+        AdminPatient.fromJson(p as Map<String, dynamic>),
+    ];
+  }
+
+  String _patientPath(String id, [String tail = '']) =>
+      '/v1/admin/patients/${Uri.encodeComponent(id)}$tail';
+
+  Future<AdminPatientDetail> adminPatient(String id) async =>
+      AdminPatientDetail.fromJson(await _call('GET', _patientPath(id)));
+
+  Future<AdminPatientDetail> suspendPatient(String id, String reason) async =>
+      AdminPatientDetail.fromJson(
+        await _call(
+          'POST',
+          _patientPath(id, '/suspend'),
+          body: {'reason': reason},
+        ),
+      );
+
+  Future<AdminPatientDetail> reactivatePatient(
+    String id, {
+    String reason = '',
+  }) async => AdminPatientDetail.fromJson(
+    await _call(
+      'POST',
+      _patientPath(id, '/reactivate'),
+      body: {'reason': reason},
+    ),
+  );
+
+  Future<AdminPatientDetail> signOutPatient(String id) async =>
+      AdminPatientDetail.fromJson(
+        await _call('POST', _patientPath(id, '/sign-out')),
+      );
+
   /// period: today, week or month.
   Future<AdminOverview> adminOverview(String period) async =>
       AdminOverview.fromJson(
@@ -396,11 +476,7 @@ class NavidApi {
 
   /// type: pharmacy or lab.
   Future<List<AdminPartner>> adminPartners({String? type}) async {
-    final j = await _call(
-      'GET',
-      '/v1/admin/partners',
-      query: {'type': ?type},
-    );
+    final j = await _call('GET', '/v1/admin/partners', query: {'type': ?type});
     return [
       for (final p in (j['partners'] as List? ?? const []))
         AdminPartner.fromJson(p as Map<String, dynamic>),

@@ -87,9 +87,17 @@ const _perms = {
     'refunds.decide',
     'audit',
     'staff',
+    'patients',
   ],
-  'medical': ['overview', 'doctors', 'partners', 'support', 'audit'],
-  'support': ['overview', 'support', 'refunds', 'refunds.request'],
+  'medical': [
+    'overview',
+    'doctors',
+    'patients',
+    'partners',
+    'support',
+    'audit',
+  ],
+  'support': ['overview', 'patients', 'support', 'refunds', 'refunds.request'],
   'finance': ['overview', 'refunds', 'refunds.request', 'refunds.decide'],
 };
 
@@ -134,6 +142,100 @@ class AdminServer {
   final queries = <String, Map<String, String>>{};
   List<String> received = ['licence'];
   Map<String, String>? csvQuery;
+  String doctorStatus = 'approved';
+  String patientStatus = 'active';
+  int devices = 2;
+
+  Map<String, dynamic> _doctor() => {
+    'id': 'doc1',
+    'name': 'Dr. Kemi Adeyemi',
+    'specialty': 'General practice',
+    'folio_number': 'MDCN/12345',
+    'status': doctorStatus,
+    'phone': '•••• 0199',
+    'email': 'k•••@navid.test',
+    'fee': '₦25,000',
+    'rating': 4.5,
+    'ratings': 2,
+    'consults': 1,
+    'upcoming': 2,
+    'online': doctorStatus == 'approved',
+    'approved_at': _inUtc(const Duration(days: -30)),
+    'last_consult_at': _inUtc(const Duration(days: -1)),
+  };
+
+  Map<String, dynamic> _doctorDetail() => {
+    ..._doctor(),
+    'years': 8,
+    'bio': 'Family doctor in Lagos.',
+    'languages': ['English', 'Yoruba'],
+    'modes': ['video', 'audio'],
+    'suspended_reason': doctorStatus == 'suspended' ? 'Licence lapsed' : null,
+    'suspended_at': doctorStatus == 'suspended'
+        ? _inUtc(const Duration(minutes: -1))
+        : null,
+    'recent_consults': [
+      {
+        'at': _inUtc(const Duration(days: -1)),
+        'mode': 'audio',
+        'status': 'completed',
+        'price': '₦25,000',
+      },
+    ],
+    'reviews': [
+      {
+        'at': _inUtc(const Duration(days: -30)),
+        'decision': 'approved',
+        'by': 'Ops Lead',
+        'reason': null,
+      },
+    ],
+  };
+
+  Map<String, dynamic> _patient() => {
+    'id': 'pt1',
+    'navid_id': 'NV-4471',
+    'name': 'Chidi Nnamdi',
+    'age': 34,
+    'sex': 'male',
+    'phone': '•••• 0142',
+    'email': 'c•••@example.com',
+    'status': patientStatus,
+    'has_login': true,
+    'consults': 1,
+    'created_at': _inUtc(const Duration(days: -90)),
+  };
+
+  Map<String, dynamic> _patientDetail() => {
+    ..._patient(),
+    'devices': devices,
+    'suspended_reason': patientStatus == 'suspended'
+        ? 'Abusive to doctors'
+        : null,
+    'suspended_at': patientStatus == 'suspended'
+        ? _inUtc(const Duration(minutes: -1))
+        : null,
+    'deletion_requested_at': null,
+    'family': [
+      {
+        'id': 'pt2',
+        'navid_id': 'NV-4472',
+        'name': 'Ada Nnamdi',
+        'relation': 'Child',
+        'kind': 'dependent',
+      },
+    ],
+    'recent_consults': [
+      {
+        'at': _inUtc(const Duration(days: -1)),
+        'mode': 'video',
+        'status': 'completed',
+        'price': '₦25,000',
+        'with': 'Dr. Kemi Adeyemi',
+        'payment': 'paid',
+      },
+    ],
+  };
 
   late final client = MockClient((r) async {
     final route = '${r.method} ${r.url.path}';
@@ -397,6 +499,34 @@ class AdminServer {
         return _json(_partner('p1', 'pending', received));
       case 'PATCH /v1/admin/partners/p2':
         return _json(_partner('p2', body['status'] as String, _all));
+      case 'GET /v1/admin/doctors/all':
+        return _json({
+          'doctors': [_doctor()],
+        });
+      case 'GET /v1/admin/doctors/doc1':
+        return _json(_doctorDetail());
+      case 'POST /v1/admin/doctors/doc1/suspend':
+        doctorStatus = 'suspended';
+        return _json({'doctor': _doctorDetail(), 'upcoming': 2});
+      case 'POST /v1/admin/doctors/doc1/reinstate':
+        doctorStatus = 'approved';
+        return _json({'doctor': _doctorDetail(), 'upcoming': 2});
+      case 'GET /v1/admin/patients':
+        return _json({
+          'patients': [_patient()],
+        });
+      case 'GET /v1/admin/patients/pt1':
+        return _json(_patientDetail());
+      case 'POST /v1/admin/patients/pt1/suspend':
+        patientStatus = 'suspended';
+        devices = 0;
+        return _json(_patientDetail());
+      case 'POST /v1/admin/patients/pt1/reactivate':
+        patientStatus = 'active';
+        return _json(_patientDetail());
+      case 'POST /v1/admin/patients/pt1/sign-out':
+        devices = 0;
+        return _json(_patientDetail());
       case 'GET /v1/admin/audit':
         final older = r.url.queryParameters['before'] != null;
         return _json({
@@ -776,6 +906,102 @@ void main() {
     expect(find.text('Signed out 1 other device.'), findsOneWidget);
   });
 
+  testWidgets('live admin: doctors directory, suspend and reinstate', (
+    tester,
+  ) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true);
+    final state = await signedIn(server);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/doctors/all'),
+    );
+    await step(tester, 8);
+    expect(find.text('Dr. Kemi Adeyemi'), findsOneWidget);
+
+    await tester.tap(find.text('Suspended').first);
+    await step(tester);
+    expect(server.queries['GET /v1/admin/doctors/all'], {
+      'status': 'suspended',
+    });
+
+    await tester.tap(find.text('Dr. Kemi Adeyemi'));
+    await step(tester, 8);
+    expect(find.text('MDCN/12345'), findsOneWidget);
+    expect(find.textContaining('approved by Ops Lead'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Suspend'));
+    await step(tester);
+    await tester.enterText(find.byType(TextField).last, 'Licence lapsed');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Suspend'));
+    await step(tester);
+    expect(server.bodies['POST /v1/admin/doctors/doc1/suspend'], {
+      'reason': 'Licence lapsed',
+    });
+    expect(find.textContaining('2 booked consults need'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Reinstate'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Reinstate'));
+    await step(tester);
+    await tester.enterText(find.byType(TextField).last, 'Licence renewed');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Reinstate').last);
+    await step(tester);
+    expect(server.calls, contains('POST /v1/admin/doctors/doc1/reinstate'));
+    expect(find.widgetWithText(OutlinedButton, 'Suspend'), findsOneWidget);
+  });
+
+  testWidgets('live admin: find a patient, sign out, suspend, reactivate', (
+    tester,
+  ) async {
+    await desktop(tester);
+    final server = AdminServer(totpOn: true, adminRole: 'support');
+    final state = await signedIn(server);
+    await tester.pumpWidget(
+      NavidAdminApp(state: state, initialLocation: '/admin/patients'),
+    );
+    await step(tester, 8);
+    expect(find.text('Doctors'), findsNothing);
+    expect(server.calls, isNot(contains('GET /v1/admin/patients')));
+
+    await tester.enterText(find.byType(TextField), 'NV-4471');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await step(tester);
+    expect(server.queries['GET /v1/admin/patients'], {'q': 'NV-4471'});
+
+    await tester.tap(find.text('Chidi Nnamdi'));
+    await step(tester, 8);
+    expect(find.textContaining('Ada Nnamdi (Child)'), findsOneWidget);
+    expect(find.textContaining('payment paid'), findsOneWidget);
+    expect(find.text('2 devices'), findsOneWidget);
+
+    await tester.tap(find.text('Sign out everywhere'));
+    await step(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign out'));
+    await step(tester);
+    expect(server.calls, contains('POST /v1/admin/patients/pt1/sign-out'));
+    expect(find.text('Sign out everywhere'), findsNothing);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, 'Suspend'));
+    await step(tester);
+    await tester.enterText(find.byType(TextField).last, 'Abusive to doctors');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Suspend'));
+    await step(tester);
+    expect(server.bodies['POST /v1/admin/patients/pt1/suspend'], {
+      'reason': 'Abusive to doctors',
+    });
+    expect(find.textContaining('Abusive to doctors'), findsWidgets);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Reactivate'));
+    await step(tester);
+    await tester.enterText(find.byType(TextField).last, 'Apologised');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, 'Reactivate').last);
+    await step(tester);
+    expect(server.calls, contains('POST /v1/admin/patients/pt1/reactivate'));
+  });
+
   testWidgets('live admin: finance only sees what it needs', (tester) async {
     await desktop(tester);
     final server = AdminServer(totpOn: true, adminRole: 'finance');
@@ -789,6 +1015,7 @@ void main() {
     expect(find.text('Doctor approvals'), findsNothing);
     expect(find.text('Audit log'), findsNothing);
     expect(find.text('Staff'), findsNothing);
+    expect(find.text('Patients'), findsNothing);
     expect(find.text('My account'), findsOneWidget);
   });
 

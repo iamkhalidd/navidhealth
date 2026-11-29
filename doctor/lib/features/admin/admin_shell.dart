@@ -7,7 +7,17 @@ import 'package:navid_ui/navid_ui.dart';
 import '../../app/state.dart';
 
 /// Admin pages that are built. The rest show a demo note.
-enum AdminPage { overview, approvals, support, partners, audit, staff, account }
+enum AdminPage {
+  overview,
+  approvals,
+  doctors,
+  patients,
+  support,
+  partners,
+  audit,
+  staff,
+  account,
+}
 
 /// Whether my admin role may open [path]. Pages not listed are open to all.
 bool adminMayOpen(DoctorState state, String path) {
@@ -20,6 +30,7 @@ bool adminMayOpen(DoctorState state, String path) {
   if (p.startsWith('/admin/partners')) return can(n.AdminPerm.partners);
   if (p.startsWith('/admin/audit')) return can(n.AdminPerm.audit);
   if (p.startsWith('/admin/staff')) return can(n.AdminPerm.staff);
+  if (p.startsWith('/admin/patients')) return can(n.AdminPerm.patients);
   return true;
 }
 
@@ -214,6 +225,24 @@ class AdminSidebar extends StatelessWidget {
                 page: AdminPage.approvals,
                 route: '/admin/doctors',
                 count: '$open',
+              ),
+            ],
+            if (!state.isDemo && can(n.AdminPerm.doctors)) ...[
+              const SizedBox(height: 4),
+              item(
+                Symbols.stethoscope_rounded,
+                'Doctors',
+                page: AdminPage.doctors,
+                route: '/admin/doctors/all',
+              ),
+            ],
+            if (!state.isDemo && can(n.AdminPerm.patients)) ...[
+              const SizedBox(height: 4),
+              item(
+                Symbols.person_search_rounded,
+                'Patients',
+                page: AdminPage.patients,
+                route: '/admin/patients',
               ),
             ],
             if (can(n.AdminPerm.support) || can(n.AdminPerm.refunds)) ...[

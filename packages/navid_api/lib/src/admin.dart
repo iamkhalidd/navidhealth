@@ -529,6 +529,7 @@ abstract final class AdminPerm {
   static const refundDecide = 'refunds.decide';
   static const audit = 'audit';
   static const staff = 'staff';
+  static const patients = 'patients';
 }
 
 class AdminRole {
@@ -708,4 +709,262 @@ class AdminInviteInfo {
   final String email;
   final String roleName;
   final DateTime expiresAt;
+}
+
+DateTime? _when(Object? v) => v == null ? null : DateTime.parse(v as String);
+
+List<T> _list<T>(Object? v, T Function(Map<String, dynamic>) f) => [
+  for (final e in (v as List? ?? const [])) f(e as Map<String, dynamic>),
+];
+
+/// A doctor in the admin directory.
+class AdminDoctor {
+  const AdminDoctor({
+    required this.id,
+    required this.name,
+    required this.specialty,
+    required this.folio,
+    required this.status,
+    required this.phone,
+    required this.email,
+    required this.fee,
+    required this.rating,
+    required this.ratings,
+    required this.consults,
+    required this.upcoming,
+    required this.online,
+    this.approvedAt,
+    this.lastConsultAt,
+  });
+
+  factory AdminDoctor.fromJson(Map<String, dynamic> j) => AdminDoctor(
+    id: j['id'] as String,
+    name: j['name'] as String? ?? '',
+    specialty: j['specialty'] as String? ?? '',
+    folio: j['folio_number'] as String? ?? '',
+    status: j['status'] as String? ?? '',
+    phone: j['phone'] as String? ?? '',
+    email: j['email'] as String? ?? '',
+    fee: j['fee'] as String? ?? '',
+    rating: (j['rating'] as num? ?? 0).toDouble(),
+    ratings: j['ratings'] as int? ?? 0,
+    consults: j['consults'] as int? ?? 0,
+    upcoming: j['upcoming'] as int? ?? 0,
+    online: j['online'] as bool? ?? false,
+    approvedAt: _when(j['approved_at']),
+    lastConsultAt: _when(j['last_consult_at']),
+  );
+
+  final String id;
+  final String name;
+  final String specialty;
+  final String folio;
+
+  /// approved, suspended, rejected, applied or more_info.
+  final String status;
+  final String phone;
+  final String email;
+  final String fee;
+  final double rating;
+  final int ratings;
+  final int consults;
+  final int upcoming;
+  final bool online;
+  final DateTime? approvedAt;
+  final DateTime? lastConsultAt;
+}
+
+/// One consult on an account page. No reason for the visit, no notes.
+class AdminConsultLine {
+  const AdminConsultLine({
+    required this.at,
+    required this.mode,
+    required this.status,
+    required this.price,
+    this.withName = '',
+    this.payment = '',
+  });
+
+  factory AdminConsultLine.fromJson(Map<String, dynamic> j) => AdminConsultLine(
+    at: DateTime.parse(j['at'] as String),
+    mode: j['mode'] as String? ?? '',
+    status: j['status'] as String? ?? '',
+    price: j['price'] as String? ?? '',
+    withName: j['with'] as String? ?? '',
+    payment: j['payment'] as String? ?? '',
+  );
+
+  final DateTime at;
+  final String mode;
+  final String status;
+  final String price;
+
+  /// The other side of the consult: the patient on a doctor page, the doctor
+  /// on a patient page.
+  final String withName;
+  final String payment;
+}
+
+/// One decision on a doctor's application.
+class AdminReviewLine {
+  const AdminReviewLine({
+    required this.at,
+    required this.decision,
+    required this.by,
+    this.reason,
+  });
+
+  factory AdminReviewLine.fromJson(Map<String, dynamic> j) => AdminReviewLine(
+    at: DateTime.parse(j['at'] as String),
+    decision: j['decision'] as String? ?? '',
+    by: j['by'] as String? ?? '',
+    reason: j['reason'] as String?,
+  );
+
+  final DateTime at;
+  final String decision;
+  final String by;
+  final String? reason;
+}
+
+class AdminDoctorDetail {
+  const AdminDoctorDetail({
+    required this.doctor,
+    required this.years,
+    required this.bio,
+    required this.languages,
+    required this.modes,
+    required this.recent,
+    required this.reviews,
+    this.suspendedReason,
+    this.suspendedAt,
+  });
+
+  factory AdminDoctorDetail.fromJson(Map<String, dynamic> j) =>
+      AdminDoctorDetail(
+        doctor: AdminDoctor.fromJson(j),
+        years: j['years'] as int? ?? 0,
+        bio: j['bio'] as String? ?? '',
+        languages: [
+          for (final l in (j['languages'] as List? ?? const [])) l as String,
+        ],
+        modes: [for (final m in (j['modes'] as List? ?? const [])) m as String],
+        recent: _list(j['recent_consults'], AdminConsultLine.fromJson),
+        reviews: _list(j['reviews'], AdminReviewLine.fromJson),
+        suspendedReason: j['suspended_reason'] as String?,
+        suspendedAt: _when(j['suspended_at']),
+      );
+
+  final AdminDoctor doctor;
+  final int years;
+  final String bio;
+  final List<String> languages;
+  final List<String> modes;
+  final List<AdminConsultLine> recent;
+  final List<AdminReviewLine> reviews;
+  final String? suspendedReason;
+  final DateTime? suspendedAt;
+}
+
+/// A patient found by an admin search.
+class AdminPatient {
+  const AdminPatient({
+    required this.id,
+    required this.navidId,
+    required this.name,
+    required this.phone,
+    required this.email,
+    required this.status,
+    required this.hasLogin,
+    required this.consults,
+    required this.createdAt,
+    this.age,
+    this.sex,
+  });
+
+  factory AdminPatient.fromJson(Map<String, dynamic> j) => AdminPatient(
+    id: j['id'] as String,
+    navidId: j['navid_id'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    phone: j['phone'] as String? ?? '',
+    email: j['email'] as String? ?? '',
+    status: j['status'] as String? ?? '',
+    hasLogin: j['has_login'] as bool? ?? false,
+    consults: j['consults'] as int? ?? 0,
+    createdAt: DateTime.parse(j['created_at'] as String),
+    age: j['age'] as int?,
+    sex: j['sex'] as String?,
+  );
+
+  final String id;
+  final String navidId;
+  final String name;
+  final String phone;
+  final String email;
+
+  /// active, suspended, deletion_pending, deleted, closed or no_login.
+  final String status;
+  final bool hasLogin;
+  final int consults;
+  final DateTime createdAt;
+  final int? age;
+  final String? sex;
+}
+
+class AdminFamilyLine {
+  const AdminFamilyLine({
+    required this.id,
+    required this.navidId,
+    required this.name,
+    required this.relation,
+    required this.kind,
+  });
+
+  factory AdminFamilyLine.fromJson(Map<String, dynamic> j) => AdminFamilyLine(
+    id: j['id'] as String,
+    navidId: j['navid_id'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    relation: j['relation'] as String? ?? '',
+    kind: j['kind'] as String? ?? '',
+  );
+
+  final String id;
+  final String navidId;
+  final String name;
+  final String relation;
+
+  /// guardian (books for this patient) or dependent (this patient books for
+  /// them).
+  final String kind;
+}
+
+class AdminPatientDetail {
+  const AdminPatientDetail({
+    required this.patient,
+    required this.devices,
+    required this.family,
+    required this.recent,
+    this.suspendedReason,
+    this.suspendedAt,
+    this.deletionRequestedAt,
+  });
+
+  factory AdminPatientDetail.fromJson(Map<String, dynamic> j) =>
+      AdminPatientDetail(
+        patient: AdminPatient.fromJson(j),
+        devices: j['devices'] as int? ?? 0,
+        family: _list(j['family'], AdminFamilyLine.fromJson),
+        recent: _list(j['recent_consults'], AdminConsultLine.fromJson),
+        suspendedReason: j['suspended_reason'] as String?,
+        suspendedAt: _when(j['suspended_at']),
+        deletionRequestedAt: _when(j['deletion_requested_at']),
+      );
+
+  final AdminPatient patient;
+  final int devices;
+  final List<AdminFamilyLine> family;
+  final List<AdminConsultLine> recent;
+  final String? suspendedReason;
+  final DateTime? suspendedAt;
+  final DateTime? deletionRequestedAt;
 }

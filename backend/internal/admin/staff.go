@@ -32,13 +32,14 @@ const (
 	PermRefundDecide  = "refunds.decide"  // approve or reject one
 	PermAudit         = "audit"
 	PermStaff         = "staff"
+	PermPatients      = "patients" // find patients and manage their accounts
 )
 
 // Roles, in the order the site lists them.
 var Roles = []RoleInfo{
 	{ID: "super", Name: "Super admin", About: "Everything, including adding and removing admins."},
-	{ID: "medical", Name: "Medical director", About: "Doctor approvals, partners, support and the access log."},
-	{ID: "support", Name: "Support", About: "Support tickets and starting refunds."},
+	{ID: "medical", Name: "Medical director", About: "Doctors, patients, partners, support and the access log."},
+	{ID: "support", Name: "Support", About: "Support tickets, patient accounts and starting refunds."},
 	{ID: "finance", Name: "Finance", About: "Refunds: starting, approving and rejecting them."},
 }
 
@@ -49,9 +50,9 @@ type RoleInfo struct {
 }
 
 var rolePerms = map[string][]string{
-	"super":   {PermOverview, PermDoctors, PermPartners, PermSupport, PermRefunds, PermRefundRequest, PermRefundDecide, PermAudit, PermStaff},
-	"medical": {PermOverview, PermDoctors, PermPartners, PermSupport, PermAudit},
-	"support": {PermOverview, PermSupport, PermRefunds, PermRefundRequest},
+	"super":   {PermOverview, PermDoctors, PermPatients, PermPartners, PermSupport, PermRefunds, PermRefundRequest, PermRefundDecide, PermAudit, PermStaff},
+	"medical": {PermOverview, PermDoctors, PermPatients, PermPartners, PermSupport, PermAudit},
+	"support": {PermOverview, PermPatients, PermSupport, PermRefunds, PermRefundRequest},
 	"finance": {PermOverview, PermRefunds, PermRefundRequest, PermRefundDecide},
 }
 

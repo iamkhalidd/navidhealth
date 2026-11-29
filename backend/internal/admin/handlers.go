@@ -39,6 +39,20 @@ func (s *Service) Routes(r chi.Router, requireAuth func(http.Handler) http.Handl
 
 		r.With(need(PermDoctors)).Get("/doctors", httpx.Handle(s.handleApplicants))
 		r.With(need(PermDoctors), limit(120)).Post("/doctors/{id}/review", httpx.Handle(s.handleReview))
+		r.With(need(PermDoctors)).Get("/doctors/all", httpx.Handle(s.handleDoctors))
+		r.With(need(PermDoctors), limit(600)).Get("/doctors/{id}", httpx.Handle(s.handleDoctor))
+		r.With(need(PermDoctors), limit(60)).Post("/doctors/{id}/suspend", httpx.Handle(s.handleSuspendDoctor))
+		r.With(need(PermDoctors), limit(60)).Post("/doctors/{id}/reinstate", httpx.Handle(s.handleReinstateDoctor))
+
+		r.Route("/patients", func(r chi.Router) {
+			r.Use(need(PermPatients))
+			r.With(limit(600)).Get("/", httpx.Handle(s.handlePatients))
+			r.With(limit(600)).Get("/{id}", httpx.Handle(s.handlePatient))
+			w := r.With(limit(60))
+			w.Post("/{id}/suspend", httpx.Handle(s.handleSuspendPatient))
+			w.Post("/{id}/reactivate", httpx.Handle(s.handleReactivatePatient))
+			w.Post("/{id}/sign-out", httpx.Handle(s.handleSignOutPatient))
+		})
 
 		r.With(need(PermPartners)).Get("/partners", httpx.Handle(s.handlePartners))
 		r.With(need(PermPartners), limit(60)).Post("/partners", httpx.Handle(s.handleAddPartner))
@@ -452,4 +466,116 @@ func (s *Service) handleAudit(w http.ResponseWriter, r *http.Request) {
 	default:
 		httpx.Fail(w, r, bad("bad_format", "Choose json or csv."))
 	}
+}
+
+// ---------- doctor and patient accounts ----------
+
+func reasonOf(r *http.Request) (string, error) {
+	var in struct {
+		Reason string `json:"reason"`
+	}
+	if r.ContentLength != 0 {
+		if err := httpx.Decode(r, &in); err != nil {
+			return "", err
+		}
+	}
+	return in.Reason, nil
+}
+
+func (s *Service) handleDoctors(w http.ResponseWriter, r *http.Request) error {
+	q := r.URL.Query()
+	list, err := s.Doctors(r.Context(), q.Get("status"), q.Get("q"))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"doctors": list})
+	return nil
+}
+
+func (s *Service) handleDoctor(w http.ResponseWriter, r *http.Request) error {
+	d, err := s.Doctor(r.Context(), userOf(r), chi.URLParam(r, "id"), peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, d)
+	return nil
+}
+
+func (s *Service) handleSuspendDoctor(w http.ResponseWriter, r *http.Request) error {
+	reason, err := reasonOf(r)
+	if err != nil {
+		return err
+	}
+	out, err := s.SuspendDoctor(r.Context(), userOf(r), chi.URLParam(r, "id"), reason, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, out)
+	return nil
+}
+
+func (s *Service) handleReinstateDoctor(w http.ResponseWriter, r *http.Request) error {
+	reason, err := reasonOf(r)
+	if err != nil {
+		return err
+	}
+	out, err := s.ReinstateDoctor(r.Context(), userOf(r), chi.URLParam(r, "id"), reason, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, out)
+	return nil
+}
+
+func (s *Service) handlePatients(w http.ResponseWriter, r *http.Request) error {
+	list, err := s.Patients(r.Context(), r.URL.Query().Get("q"))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"patients": list})
+	return nil
+}
+
+func (s *Service) handlePatient(w http.ResponseWriter, r *http.Request) error {
+	p, err := s.Patient(r.Context(), userOf(r), chi.URLParam(r, "id"), peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, p)
+	return nil
+}
+
+func (s *Service) handleSuspendPatient(w http.ResponseWriter, r *http.Request) error {
+	reason, err := reasonOf(r)
+	if err != nil {
+		return err
+	}
+	p, err := s.SuspendPatient(r.Context(), userOf(r), chi.URLParam(r, "id"), reason, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, p)
+	return nil
+}
+
+func (s *Service) handleReactivatePatient(w http.ResponseWriter, r *http.Request) error {
+	reason, err := reasonOf(r)
+	if err != nil {
+		return err
+	}
+	p, err := s.ReactivatePatient(r.Context(), userOf(r), chi.URLParam(r, "id"), reason, peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, p)
+	return nil
+}
+
+func (s *Service) handleSignOutPatient(w http.ResponseWriter, r *http.Request) error {
+	p, err := s.SignOutPatient(r.Context(), userOf(r), chi.URLParam(r, "id"), peerIP(r))
+	if err != nil {
+		return err
+	}
+	httpx.JSON(w, http.StatusOK, p)
+	return nil
 }

@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:go_router/go_router.dart';
 
 import '../features/admin/admin_login_screen.dart';
@@ -7,8 +8,10 @@ import '../features/admin/doctor_approvals_screen.dart';
 import '../features/admin/admin_shell.dart';
 import '../features/admin/live/account_live_screen.dart';
 import '../features/admin/live/audit_live_screen.dart';
+import '../features/admin/live/doctors_live_screen.dart';
 import '../features/admin/live/invite_screen.dart';
 import '../features/admin/live/partners_live_screen.dart';
+import '../features/admin/live/patients_live_screen.dart';
 import '../features/admin/live/staff_live_screen.dart';
 import '../features/admin/live/support_live_screen.dart';
 import '../features/admin/partners_screen.dart';
@@ -29,7 +32,11 @@ GoRouter buildAdminRouter(
       if (loc == '/admin/invite') return null;
       final atLogin = loc == '/admin/login';
       if (state.isDemo) {
-        final liveOnly = loc == '/admin/staff' || loc == '/admin/account';
+        final liveOnly =
+            loc == '/admin/staff' ||
+            loc == '/admin/account' ||
+            loc.startsWith('/admin/doctors/all') ||
+            loc.startsWith('/admin/patients');
         return liveOnly ? '/admin' : null;
       }
       final ready = state.signedIn && !state.needsTotp;
@@ -58,6 +65,32 @@ GoRouter buildAdminRouter(
       GoRoute(
         path: '/admin/doctors',
         builder: (_, _) => const DoctorApprovalsScreen(),
+        routes: [
+          GoRoute(
+            path: 'all',
+            builder: (_, _) => const DoctorsLiveScreen(),
+            routes: [
+              GoRoute(
+                path: ':id',
+                builder: (_, s) =>
+                    DoctorLiveScreen(id: s.pathParameters['id']!),
+              ),
+            ],
+          ),
+        ],
+      ),
+      GoRoute(
+        path: '/admin/patients',
+        builder: (_, _) => const PatientsLiveScreen(),
+        routes: [
+          GoRoute(
+            path: ':id',
+            builder: (_, s) => PatientLiveScreen(
+              key: ValueKey(s.pathParameters['id']),
+              id: s.pathParameters['id']!,
+            ),
+          ),
+        ],
       ),
       GoRoute(
         path: '/admin/audit',

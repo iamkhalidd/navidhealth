@@ -271,6 +271,61 @@ class _ReasonDialogState extends State<_ReasonDialog> {
   );
 }
 
+/// A label and value line on a detail card.
+class LiveRow extends StatelessWidget {
+  const LiveRow(this.label, this.value, {super.key});
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 130,
+          child: Text(
+            label,
+            style: jakarta(13, FontWeight.w500, color: NavidColors.muted),
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value.isEmpty ? '—' : value,
+            style: jakarta(13, FontWeight.w600, color: NavidColors.ink),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+/// A card heading.
+class LiveHeading extends StatelessWidget {
+  const LiveHeading(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Text(
+    text,
+    style: jakarta(15, FontWeight.w600, color: NavidColors.forest),
+  );
+}
+
+/// Colours for an account status pill.
+LivePill liveStatusPill(String status, String label) {
+  final (bg, fg) = switch (status) {
+    'approved' || 'active' => (NavidColors.mint, NavidColors.greenDark),
+    'suspended' || 'rejected' => (NavidColors.dangerSoft, NavidColors.danger),
+    'deletion_pending' ||
+    'more_info' ||
+    'applied' => (NavidColors.warnSoft, NavidColors.warn),
+    _ => (const Color(0xFFEFF3F0), NavidColors.muted),
+  };
+  return LivePill(label, bg, fg);
+}
+
 const _months = [
   'Jan',
   'Feb',
