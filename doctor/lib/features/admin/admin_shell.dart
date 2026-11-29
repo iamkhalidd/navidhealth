@@ -183,163 +183,179 @@ class AdminSidebar extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
       child: SafeArea(
         right: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 36,
-                  height: 36,
-                  decoration: BoxDecoration(
-                    color: NavidColors.lime,
-                    borderRadius: BorderRadius.circular(12),
+        // Scrolls when the window is too short for every item; the Spacer
+        // still pushes the admin card to the bottom when there is room.
+        child: CustomScrollView(
+          slivers: [
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: NavidColors.lime,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Symbols.health_and_safety_rounded,
+                          size: 22,
+                          color: NavidColors.forest,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Text(
+                        'Navid',
+                        style: jakarta(
+                          20,
+                          FontWeight.w600,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          'ADMIN',
+                          overflow: TextOverflow.ellipsis,
+                          style: jakarta(
+                            11,
+                            FontWeight.w600,
+                            color: NavidColors.lime,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  child: const Icon(
-                    Symbols.health_and_safety_rounded,
-                    size: 22,
-                    color: NavidColors.forest,
+                  const SizedBox(height: 24),
+                  item(
+                    Symbols.dashboard_rounded,
+                    'Overview',
+                    page: AdminPage.overview,
+                    route: '/admin',
                   ),
-                ),
-                const SizedBox(width: 10),
-                Text(
-                  'Navid',
-                  style: jakarta(20, FontWeight.w600, color: Colors.white),
-                ),
-                const SizedBox(width: 6),
-                Flexible(
-                  child: Text(
-                    'ADMIN',
-                    overflow: TextOverflow.ellipsis,
-                    style: jakarta(
-                      11,
-                      FontWeight.w600,
-                      color: NavidColors.lime,
+                  if (can(n.AdminPerm.doctors)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.verified_user_rounded,
+                      'Doctor approvals',
+                      page: AdminPage.approvals,
+                      route: '/admin/doctors',
+                      count: '$open',
                     ),
-                  ),
-                ),
-              ],
+                  ],
+                  if (!state.isDemo && can(n.AdminPerm.doctors)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.stethoscope_rounded,
+                      'Doctors',
+                      page: AdminPage.doctors,
+                      route: '/admin/doctors/all',
+                    ),
+                  ],
+                  if (!state.isDemo && can(n.AdminPerm.patients)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.person_search_rounded,
+                      'Patients',
+                      page: AdminPage.patients,
+                      route: '/admin/patients',
+                    ),
+                  ],
+                  if (!state.isDemo && can(n.AdminPerm.consults)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.event_note_rounded,
+                      'Consults',
+                      page: AdminPage.consults,
+                      route: '/admin/consults',
+                    ),
+                  ],
+                  if (!state.isDemo && can(n.AdminPerm.payments)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.payments_rounded,
+                      'Payments',
+                      page: AdminPage.payments,
+                      route: '/admin/payments',
+                    ),
+                  ],
+                  if (can(n.AdminPerm.support) || can(n.AdminPerm.refunds)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.support_agent_rounded,
+                      can(n.AdminPerm.support)
+                          ? 'Support & refunds'
+                          : 'Refunds',
+                      page: AdminPage.support,
+                      route: '/admin/support',
+                      count: can(n.AdminPerm.support) ? '$tickets' : null,
+                    ),
+                  ],
+                  if (can(n.AdminPerm.partners)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.local_pharmacy_rounded,
+                      'Pharmacies & labs',
+                      page: AdminPage.partners,
+                      route: '/admin/partners',
+                      count: partners == 0 ? null : '$partners',
+                    ),
+                  ],
+                  if (can(n.AdminPerm.audit)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.history_rounded,
+                      'Audit log',
+                      page: AdminPage.audit,
+                      route: '/admin/audit',
+                    ),
+                  ],
+                  if (!state.isDemo && can(n.AdminPerm.staff)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.group_rounded,
+                      'Staff',
+                      page: AdminPage.staff,
+                      route: '/admin/staff',
+                    ),
+                  ],
+                  if (!state.isDemo && can(n.AdminPerm.announcements)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.campaign_rounded,
+                      'Announcements',
+                      page: AdminPage.announcements,
+                      route: '/admin/announcements',
+                    ),
+                  ],
+                  if (!state.isDemo && can(n.AdminPerm.settings)) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.tune_rounded,
+                      'Settings',
+                      page: AdminPage.settings,
+                      route: '/admin/settings',
+                    ),
+                  ],
+                  if (!state.isDemo) ...[
+                    const SizedBox(height: 4),
+                    item(
+                      Symbols.manage_accounts_rounded,
+                      'My account',
+                      page: AdminPage.account,
+                      route: '/admin/account',
+                    ),
+                  ],
+                  const Spacer(),
+                  const SizedBox(height: 12),
+                  const AdminCard(dark: true),
+                ],
+              ),
             ),
-            const SizedBox(height: 24),
-            item(
-              Symbols.dashboard_rounded,
-              'Overview',
-              page: AdminPage.overview,
-              route: '/admin',
-            ),
-            if (can(n.AdminPerm.doctors)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.verified_user_rounded,
-                'Doctor approvals',
-                page: AdminPage.approvals,
-                route: '/admin/doctors',
-                count: '$open',
-              ),
-            ],
-            if (!state.isDemo && can(n.AdminPerm.doctors)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.stethoscope_rounded,
-                'Doctors',
-                page: AdminPage.doctors,
-                route: '/admin/doctors/all',
-              ),
-            ],
-            if (!state.isDemo && can(n.AdminPerm.patients)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.person_search_rounded,
-                'Patients',
-                page: AdminPage.patients,
-                route: '/admin/patients',
-              ),
-            ],
-            if (!state.isDemo && can(n.AdminPerm.consults)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.event_note_rounded,
-                'Consults',
-                page: AdminPage.consults,
-                route: '/admin/consults',
-              ),
-            ],
-            if (!state.isDemo && can(n.AdminPerm.payments)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.payments_rounded,
-                'Payments',
-                page: AdminPage.payments,
-                route: '/admin/payments',
-              ),
-            ],
-            if (can(n.AdminPerm.support) || can(n.AdminPerm.refunds)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.support_agent_rounded,
-                can(n.AdminPerm.support) ? 'Support & refunds' : 'Refunds',
-                page: AdminPage.support,
-                route: '/admin/support',
-                count: can(n.AdminPerm.support) ? '$tickets' : null,
-              ),
-            ],
-            if (can(n.AdminPerm.partners)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.local_pharmacy_rounded,
-                'Pharmacies & labs',
-                page: AdminPage.partners,
-                route: '/admin/partners',
-                count: partners == 0 ? null : '$partners',
-              ),
-            ],
-            if (can(n.AdminPerm.audit)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.history_rounded,
-                'Audit log',
-                page: AdminPage.audit,
-                route: '/admin/audit',
-              ),
-            ],
-            if (!state.isDemo && can(n.AdminPerm.staff)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.group_rounded,
-                'Staff',
-                page: AdminPage.staff,
-                route: '/admin/staff',
-              ),
-            ],
-            if (!state.isDemo && can(n.AdminPerm.announcements)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.campaign_rounded,
-                'Announcements',
-                page: AdminPage.announcements,
-                route: '/admin/announcements',
-              ),
-            ],
-            if (!state.isDemo && can(n.AdminPerm.settings)) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.tune_rounded,
-                'Settings',
-                page: AdminPage.settings,
-                route: '/admin/settings',
-              ),
-            ],
-            if (!state.isDemo) ...[
-              const SizedBox(height: 4),
-              item(
-                Symbols.manage_accounts_rounded,
-                'My account',
-                page: AdminPage.account,
-                route: '/admin/account',
-              ),
-            ],
-            const Spacer(),
-            const AdminCard(dark: true),
           ],
         ),
       ),

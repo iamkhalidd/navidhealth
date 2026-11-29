@@ -21,4 +21,10 @@ RUN cd doctor && flutter build web --release -t lib/main_admin.dart \
 FROM nginx:1.29-alpine
 COPY doctor/admin.nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /src/doctor/build/web /usr/share/nginx/html
+# nginx's ETag is the file's date and size, and every build gives every file
+# a new date, so each deploy made browsers download the whole site again.
+# Date each file from its own hash instead: unchanged files keep their ETag.
+RUN find /usr/share/nginx/html -type f | while read -r f; do \
+      touch -d "@$(( 0x$(sha1sum "$f" | cut -c1-7) + 1000000000 ))" "$f"; \
+    done
 EXPOSE 80

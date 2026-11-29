@@ -1,58 +1,70 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <!--
-    If you are serving your web app in a path other than the root, change the
-    href value below to reflect the base path you are serving from.
-
-    The path provided below has to start and end with a slash "/" in order for
-    it to work correctly.
-
-    For more details:
-    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
-
-    This is a placeholder for base href that will be replaced by the value of
-    the `--base-href` argument provided to `flutter build`.
-  -->
   <base href="$FLUTTER_BASE_HREF">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
-  <meta name="description" content="Navid for doctors: run consults, notes and prescriptions.">
+  <meta name="description" content="Navid: video visits with licensed doctors.">
 
-  <!--
-    Uncomment the tag below to lay the app out underneath the parts of the
-    screen that the device obstructs, such as a display cutout, the rounded
-    corners of the screen, or a home indicator.
-
-    Without it, the browser keeps the app clear of them, and `SafeArea` and
-    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
-    screen, and it is up to the app to keep its own content out of the way,
-    which is what `SafeArea` is for.
-  -->
-  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
-
-  <!-- iOS meta tags & icons -->
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black">
-  <meta name="apple-mobile-web-app-title" content="navid_doctor">
+  <meta name="apple-mobile-web-app-title" content="Navid">
   <link rel="apple-touch-icon" href="icons/Icon-192.png">
-
-  <!-- Favicon -->
   <link rel="icon" type="image/png" href="favicon.png"/>
 
-  <title>navid_doctor</title>
+  <title>Navid</title>
   <link rel="manifest" href="manifest.json">
+
+  <!-- Start the big downloads now, side by side. Without this the app code
+       waits for the loader script, and the fonts wait for the app code. -->
+  <link rel="preload" href="main.dart.js" as="script">
+  <link rel="preload" href="assets/assets/fonts/PlusJakartaSans.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/assets/fonts/BricolageGrotesque.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="preload" href="assets/packages/material_symbols_icons/lib/fonts/MaterialSymbolsRounded.ttf" as="font" type="font/ttf" crossorigin>
+
+  <style>
+    html, body { margin: 0; height: 100%; background: #F3F5EF; }
+    #loading {
+      position: fixed; inset: 0; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; gap: 20px;
+      font: 600 15px system-ui, -apple-system, "Segoe UI", sans-serif;
+      color: #123222; transition: opacity .25s;
+    }
+    #loading .mark {
+      width: 56px; height: 56px; border-radius: 18px; background: #B5EA6B;
+      display: flex; align-items: center; justify-content: center;
+    }
+    #loading .spin {
+      width: 22px; height: 22px; border-radius: 50%;
+      border: 3px solid rgba(18, 50, 34, .15); border-top-color: #123222;
+      animation: spin .8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
 </head>
 <body>
-  <!--
-    You can customize the "flutter_bootstrap.js" script.
-    This is useful to provide a custom configuration to the Flutter loader
-    or to give the user feedback during the initialization process.
-
-    For more details:
-    * https://docs.flutter.dev/platform-integration/web/initialization
-  -->
+  <div id="loading" aria-live="polite">
+    <div class="mark">
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="#123222" aria-hidden="true">
+        <path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5l-8-3zm1 13h-2v-3H8v-2h3V7h2v3h3v2h-3v3z"/>
+      </svg>
+    </div>
+    <div class="spin"></div>
+    <div>Loading Navid…</div>
+  </div>
+  <script>
+    // Take the loader away once Flutter has drawn its first frame.
+    new MutationObserver(function (_, obs) {
+      if (!document.querySelector('flutter-view, flt-glass-pane')) return;
+      obs.disconnect();
+      var el = document.getElementById('loading');
+      requestAnimationFrame(function () {
+        el.style.opacity = '0';
+        setTimeout(function () { el.remove(); }, 300);
+      });
+    }).observe(document.body, { childList: true, subtree: true });
+  </script>
   <script src="flutter_bootstrap.js" async></script>
 </body>
 </html>
